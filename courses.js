@@ -254,11 +254,12 @@ async function viewCourses(cat, lane) {
   const inCourse = new Set(ci.list.flatMap((c) => [...c.lessons.map((l) => vp(l.transcript && l.transcript.md)), ...c.handouts.map((x) => vp(x.md)), ...c.notes.map((x) => vp(x.md))]));
   const loose = cat.docs.filter((d) => d.l === lane && d.s != null && !inCourse.has(d.p) && !isAux(d));
   const total = ci.list.reduce((n, c) => n + c.lessons.length, 0);
-  const kids = [h('div', { class: 'doc-head' }, h('h1', null, '課程')),
-    h('p', { class: 'page-sub' }, `${laneLabel(lane) ? laneLabel(lane) + '・' : ''}${ci.list.length} 門課・${total} 講・依課程`), courseSearchBox(null)];
-  // 影片（Wait for Video 存下來的）：和課程分開，入口放在這裡（本人 2026-11-06）
+  // 影片收藏（Wait for Video 存下來的）：和課程分開，入口是標題列右側的小按鈕（本人 2026-11-06 放這頁；2026-11-29 改成文章頁「被引用 N」那種按鈕，
+  // 叫「影片收藏」跟講次影片、練習影片分開）
   const vids = typeof videosCached === 'function' ? await videosCached().catch(() => null) : null;
-  kids.push(h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/videos' }, svgIcon('video'), vids && vids.items.length ? `影片（${vids.items.length}）` : '影片')));
+  const kids = [h('div', { class: 'doc-head head-row' }, h('h1', null, '課程'),
+      h('a', { class: 'btn jump', href: '#/videos' }, vids && vids.items.length ? `影片收藏 ${vids.items.length}` : '影片收藏', svgIcon('chev'))),
+    h('p', { class: 'page-sub' }, `${ci.list.length} 門課・${total} 講`), courseSearchBox(null)];
   if (nNotesOnly) {
     const box = h('input', { type: 'checkbox', id: 'notes-only' });
     box.checked = showNotesOnly;
@@ -272,8 +273,8 @@ async function viewCourses(cat, lane) {
     const done = all.filter((l) => (lessonProgress(l) || {}).completed).length;
     const tags = grp && grp[c.id] ? (grp[c.id].tags || []) : [];
     return h('li', null, areaColor(h('a', { class: 'item', href: '#/course/' + encodeURIComponent(c.id) }, h('span', { class: 't' }, c.title),
-      h('span', { class: 'm' }, `${notesOnly(c) ? '只有筆記' : `${all.length} 講`}${done ? `・已看完 ${done}` : ''}${c.handouts.length ? `・講義 ${c.handouts.length}` : ''}${c.notes.length ? `・我的筆記 ${c.notes.length}` : ''}`),
-      tags.length ? h('span', { class: 'chips' }, tags.filter((x) => x !== '只有筆記').map((x) => h('span', { class: 'tag' }, x))) : null), null, c.category));
+      h('span', { class: 'm' }, [notesOnly(c) ? '只有筆記' : `${all.length} 講`, done ? `已看完 ${done}` : '', c.handouts.length ? `講義 ${c.handouts.length}` : '',
+        c.notes.length ? `我的筆記 ${c.notes.length}` : '', ...tags.filter((x) => x !== '只有筆記')].filter(Boolean).join('・'))), null, c.category));
   };
   if (grp) {   // learn 的分組：主題 → 老師（learn 的 config/course_groups.json，App 不移植分組規則）
     const shown = [...byCat.values()].flat();

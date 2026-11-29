@@ -540,7 +540,11 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 }
 
 /* P2b-2：主題 → 老師分組、概念、同名檔選單 */
-.sec-title.subject { font-size: 1.05em; color: var(--fg); border-bottom: 2px solid var(--fg); }
+.sec-title.subject { font-size: 1.05em; color: var(--fg); border-bottom: 1px solid var(--line2); }
+.doc-head.head-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.doc-head.head-row h1 { margin-bottom: 0; }
+.head-row .btn.jump, .p-bar .btn.jump, .p-count .btn { gap: 4px; min-height: 36px; padding: 4px 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.head-row .btn.jump .i, .p-bar .btn.jump .i, .p-count .btn .i { width: 16px; height: 16px; color: var(--muted); }
 .teacher-head { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-label); font-weight: var(--fw-strong); color: var(--muted); }
 .list a.item .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .concept-arrow { margin-left: 4px; color: var(--fg); text-decoration: none; }
@@ -578,6 +582,19 @@ li.choice .row { margin: 0; }
 .p-filters { margin: var(--sp-2) 0; }
 .p-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--sp-2); }
 .p-row .filter { min-height: 36px; padding: 4px 10px; }
+.p-bar { display: flex; gap: 6px; align-items: center; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--sp-4)); padding: 0 var(--sp-4) 2px; }
+.p-bar::-webkit-scrollbar { display: none; }
+.p-bar .btn.jump { flex: none; }
+.p-bar .btn.jump.on { background: var(--sel-bg); border-color: var(--sel-line); }
+.p-bar .btn.icon-only { padding: 4px 9px; }
+.p-bar .btn.icon-only .i { width: 18px; height: 18px; }
+.p-bar .btn.icon-only.on .i { color: var(--fg); }
+.p-bar .btn.icon-only[aria-label="只看最愛"].on .i { color: var(--ink-apricot); fill: currentColor; }
+.p-panel { display: flex; flex-wrap: wrap; gap: 6px; margin: var(--sp-2) 0 0; padding: var(--sp-2); background: var(--card); border: 1px solid var(--line); }
+.p-panel .filter { min-height: 36px; padding: 4px 10px; }
+.p-count { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-2); }
+.p-count > p { flex: 1; margin: 0; }
+.btn[hidden] { display: none; }
 .p-energy { display: inline-block; width: 9px; height: 9px; margin-right: 5px; border: 1.5px solid currentColor; box-sizing: border-box; vertical-align: 0; }
 .p-energy[data-e="活力"] { background: currentColor; }
 .p-energy[data-e="平衡"] { background: linear-gradient(to top, currentColor 50%, transparent 50%); }

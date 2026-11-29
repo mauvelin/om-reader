@@ -116,14 +116,26 @@ function practiceVideos(data) {
   q.value = st.q;
   const count = h('p', { class: 'muted' });
   const list = h('ul', { class: 'list p-items' });
-  const random = h('button', { type: 'button', class: 'btn' }, '隨機選一支');
+  const random = h('button', { type: 'button', class: 'btn jump' }, '隨機一支');
   let current = [];
+  // 篩選收成一排（本人 2026-11-29）：時長／能量／風格是下拉鈕（文章頁「被引用 N ⌄」那種），選了就顯示所選的值；
+  // 最愛與只聽音訊是圖示開關。同時只展開一塊選項面板。
+  let open = '';
+  const toggle = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
+  const sumUp = (arr, name) => (!arr.length ? name : arr.length <= 2 ? arr.join('・') : `${name} ${arr.length}`);
+  const drop = (key, label, on) => h('button', { type: 'button', class: 'btn jump' + (on ? ' on' : ''), 'aria-expanded': String(open === key),
+    onclick: () => { open = open === key ? '' : key; paintFilters(); } }, label, svgIcon(open === key ? 'up' : 'down'));
+  const iconSwitch = (icon, label, on, flip) => h('button', { type: 'button', class: 'btn jump icon-only' + (on ? ' on' : ''), 'aria-pressed': String(!!on), 'aria-label': label, title: label,
+    onclick: () => { flip(); save(); paint(); } }, svgIcon(icon));
   const paintFilters = () => {
-    filters.replaceChildren(
-      h('div', { class: 'p-row' }, P_MINUTES.map(([k, label]) => chip(label, st.minutes === k, () => { st.minutes = st.minutes === k ? '' : k; save(); paint(); }))),
-      h('div', { class: 'p-row' }, (data.energies || ['活力', '平衡', '放鬆']).map((e) => chip(e, st.energy.includes(e), () => { st.energy = st.energy.includes(e) ? st.energy.filter((x) => x !== e) : [...st.energy, e]; save(); paint(); }, h('span', { class: 'p-energy', 'data-e': e }))),
-        chip('最愛', st.fav, () => { st.fav = !st.fav; save(); paint(); }, h('span', { class: 'p-star' }, '★')), chip('只聽音訊', st.audio, () => { st.audio = !st.audio; save(); paint(); })),
-      h('div', { class: 'p-row' }, styles.map((x) => chip(x, st.styles.includes(x), () => { st.styles = st.styles.includes(x) ? st.styles.filter((y) => y !== x) : [...st.styles, x]; save(); paint(); }, styleDot(x)))));
+    const minute = P_MINUTES.find(([k]) => k === st.minutes);
+    const bar = h('div', { class: 'p-bar' },
+      drop('min', minute ? minute[1] : '時長', !!minute), drop('energy', sumUp(st.energy, '能量'), st.energy.length > 0), drop('style', sumUp(st.styles, '風格'), st.styles.length > 0),
+      iconSwitch('star', '只看最愛', st.fav, () => { st.fav = !st.fav; }), iconSwitch('audio', '只聽音訊', st.audio, () => { st.audio = !st.audio; }));
+    const panel = open === 'min' ? P_MINUTES.map(([k, label]) => chip(label, st.minutes === k, () => { st.minutes = st.minutes === k ? '' : k; save(); paint(); }))
+      : open === 'energy' ? (data.energies || ['活力', '平衡', '放鬆']).map((e) => chip(e, st.energy.includes(e), () => { st.energy = toggle(st.energy, e); save(); paint(); }))
+      : open === 'style' ? styles.map((x) => chip(x, st.styles.includes(x), () => { st.styles = toggle(st.styles, x); save(); paint(); }, styleDot(x))) : null;
+    filters.replaceChildren(bar, panel ? h('div', { class: 'p-panel' }, panel) : '');
   };
   const matches = () => {
     const words = st.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -136,8 +148,10 @@ function practiceVideos(data) {
   const paint = () => {
     paintFilters();
     current = matches();
-    count.textContent = `符合 ${current.length} 支（共 ${data.items.length} 支）`;
-    list.replaceChildren(...(current.length ? current.map((r) => practiceRow(r)) : [h('li', { class: 'muted' }, '沒有符合的影片。試著拿掉一兩個條件，或按「清除條件」。')]));
+    const any = !!(st.q.trim() || st.minutes || st.energy.length || st.styles.length || st.fav || st.audio);
+    count.textContent = any ? `符合 ${current.length}／${data.items.length} 支` : `${data.items.length} 支`;
+    clear.hidden = !any;
+    list.replaceChildren(...(current.length ? current.map((r) => practiceRow(r)) : [h('li', { class: 'muted' }, '沒有符合的影片。試著拿掉一兩個條件，或按「清除」。')]));
     random.disabled = !current.length;
   };
   let typing;
@@ -149,9 +163,9 @@ function practiceVideos(data) {
     list.querySelectorAll('.flash').forEach((x) => x.classList.remove('flash'));
     if (el) { el.classList.add('flash'); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   });
-  const clear = h('button', { type: 'button', class: 'btn quiet', onclick: () => { Object.assign(st, { q: '', minutes: '', energy: [], styles: [], fav: false, audio: false }); q.value = ''; save(); paint(); } }, '清除條件');
+  const clear = h('button', { type: 'button', class: 'btn quiet', onclick: () => { Object.assign(st, { q: '', minutes: '', energy: [], styles: [], fav: false, audio: false }); q.value = ''; open = ''; save(); paint(); } }, '清除');
   paint();
-  return h('div', null, q, filters, h('div', { class: 'row' }, random, clear), count, list);
+  return h('div', null, q, filters, h('div', { class: 'p-count' }, count, random, clear), list);
 }
 function practiceRow(r, href) {
   const meta = [r.style, r.level ? `Lv ${r.level}` : '', r.teacher, r.series ? r.series + (r.episode != null ? ` 第 ${r.episode} 集` : '') : '', r.kind === 'audio' ? '音訊' : ''].filter(Boolean).join('・');
