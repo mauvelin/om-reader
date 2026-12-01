@@ -364,14 +364,15 @@ async function viewCourseById(id, qs) {
   if (!tabs.some((t) => t[0] === cur)) cur = 'lessons';
   // 有影音的課：整門課一起下載離線（啟用雲端硬碟功能才出現）；借入的講次一起算
   const offSpecs = all.filter((l) => l.media && l.media.key && offCanMedia(l.media.key))
-    .map((l) => ({ key: l.media.key, src: l.media.source_file, title: `${c.title}｜${l.order ? l.order + ' ' : ''}${l.lesson_title || l.title}`, kind: 'lesson', ref: l.id, driveName: l.media.key }));
+    .map((l) => ({ key: l.media.key, src: l.media.source_file, audio: idxAudio(l.media), title: `${c.title}｜${l.order ? l.order + ' ' : ''}${l.lesson_title || l.title}`, kind: 'lesson', ref: l.id, driveName: l.media.key }));
   const allAudio = offSpecs.every((x) => !/\.(mp4|m4v|mov|webm)$/i.test(x.key));
   const gs = await gSettings();
   // 影片課：前幾講在雲端硬碟上有同名聲音檔，就出現「影片｜聲音」切換
   // 索引記了轉錄用音檔（source_file）的課直接出現；否則看前幾講在雲端硬碟上有沒有同名聲音檔
-  let hasAlt = offSpecs.some((x) => isVideoKey(x.key) && altNames(x.key, x.src)[0] === x.src);
+  // 2026-12-01 起索引有 media.audio 的講次以索引為準（idxAudio），只有索引沒記的才去雲端硬碟查
+  let hasAlt = offSpecs.some((x) => isVideoKey(x.key) && (x.audio !== undefined ? !!x.audio : altNames(x.key, x.src)[0] === x.src));
   if (!hasAlt && !allAudio && gs.enabled && gHasToken()) {
-    const first = offSpecs.filter((x) => isVideoKey(x.key)).slice(0, 3);
+    const first = offSpecs.filter((x) => isVideoKey(x.key) && x.audio === undefined).slice(0, 3);
     hasAlt = (await Promise.all(first.map((x) => driveAlt(x.key, x.src).catch(() => null)))).some(Boolean);
   }
   const offRow = offSpecs.length && gs.enabled ? offCourseRow(offSpecs, allAudio ? '音檔' : '影音', hasAlt ? { courseId: c.id } : {}) : null;
@@ -607,8 +608,10 @@ async function viewLesson(id, qs) {
   const altKeys = key && isVideoKey(key) ? altNames(key, l.media.source_file) : [];
   let alt = null;                                         // { name, size }：雲端硬碟上或手機上有的聲音檔
   const altOff = altKeys.length ? await offAltDone(key, l.media.source_file) : null;
+  const idxA = altKeys.length ? idxAudio(l.media) : undefined;   // 索引說這一講有沒有聲音檔（2026-12-01）
   if (altOff) alt = { name: altOff.drive.name, size: altOff.size };
-  else if (altKeys.length && altKeys[0] === l.media.source_file) alt = { name: l.media.source_file, size: 0 };   // 索引記了轉錄用的音檔：先顯示切換，雲端硬碟查不到再收起
+  else if (idxA) alt = { name: idxA.name, size: Number(idxA.bytes || 0) };   // 索引說有：直接顯示切換，不查雲端硬碟
+  else if (idxA === undefined && altKeys.length && altKeys[0] === l.media.source_file) alt = { name: l.media.source_file, size: 0 };   // 舊索引記了轉錄用的音檔：先顯示切換，雲端硬碟查不到再收起
   let src = srcPref(c.id);
   const wantAudio = () => !!alt && src === 'audio';
   const startAt = async (t) => {
@@ -715,7 +718,7 @@ async function viewLesson(id, qs) {
   };
   if (playable) media.append(h('div', { class: 'lesson-ctl' }, playBtn, rateSel, back10, fwd10,
     h('label', { class: 'check follow', for: 'follow', title: '逐字稿跟隨播放' }, followBox, '跟隨'), fold, swap, doneBtn));
-  if (altKeys.length && s.enabled && gHasToken()) {   // 雲端硬碟上有沒有同名聲音檔：查到再顯示切換（不擋畫面）
+  if (altKeys.length && idxA === undefined && s.enabled && gHasToken()) {   // 索引沒記的講次：雲端硬碟上有沒有同名聲音檔，查到再顯示切換（不擋畫面）
     driveAlt(key, l.media.source_file).then((f) => { if (f) alt = { name: f.name, size: f.size }; else if (!altOff) alt = null; paintSrc(); paintOff(); }).catch(() => {});
   }
   paintSrc();

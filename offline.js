@@ -93,7 +93,12 @@ const offIsVideo = (e) => /^video\//.test((e && e.drive && e.drive.mime) || '');
    阿育吠陀先修班「轉錄用音檔」資料夾）──
    聲音檔名依序找：① 課程索引的 media.source_file（轉逐字稿用的音檔，檔名可能跟影片完全不同）；
    ② 同名、副檔名換成 .mp3／.m4a。查到的結果（含「沒有」）記在加密的檔名快取，有的記 30 天、沒有的記 7 天。
-   選影片還是聲音是每門課一個偏好（只存在這支手機）。 */
+   選影片還是聲音是每門課一個偏好（只存在這支手機）。
+   2026-12-01 起以課程索引為準（本人：之後補上雲端硬碟的聲音檔，索引一更新就該出現，不用等快取過期）：
+   OM 建索引時掃雲端硬碟，影片講次的 media.audio＝{ name, bytes }（有）或 null（沒有）。有這個欄位就照它，
+   不查雲端硬碟、不用上面的快取；沒有這個欄位（舊索引）才照舊查。 */
+// 索引對這一講的說法：{ name, bytes }＝有、null＝沒有、undefined＝索引沒記（照舊查雲端硬碟）
+const idxAudio = (m) => (m && Object.prototype.hasOwnProperty.call(m, 'audio') ? m.audio : undefined);
 const altNames = (key, src) => {
   const b = String(key || '').replace(/\.[^.]+$/, '');
   const out = [];
@@ -102,7 +107,8 @@ const altNames = (key, src) => {
   return out;
 };
 const isVideoKey = (key) => /\.(mp4|m4v|mov|webm)$/i.test(String(key || ''));
-async function driveAlt(key, src) {
+async function driveAlt(key, src, idx) {
+  if (idx !== undefined) return idx ? { name: idx.name, size: Number(idx.bytes || 0) } : null;   // 索引說了算
   const c = await driveCacheLoad();
   const names = altNames(key, src);
   const ck = 'alt:' + key + '|' + names[0];
@@ -342,7 +348,7 @@ function offCourseRow(specs, label = '影音', opts = {}) {
     for (const s of want) {
       let s2 = s;
       if (mode() === 'audio' && isVideoKey(s.key)) {   // 選了聲音：用同名的 mp3／m4a；這一講沒有聲音檔就跳過
-        const a = await driveAlt(s.key, s.src).catch(() => null);
+        const a = await driveAlt(s.key, s.src, s.audio).catch(() => null);
         if (!a) { noAudio++; continue; }
         s2 = { ...s, key: a.name, title: s.title + '（聲音）', driveName: a.name };
       }
