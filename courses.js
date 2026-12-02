@@ -701,19 +701,19 @@ async function viewLesson(id, qs) {
   // 標記看完（本人 2026-11-04，比照練習頁的「練完了」）：圓圈打勾，播放中也在。看完的標記會同步到電腦與其他裝置，
   // 依 learn 的規則「看完不取消」（任何一台說看完就是看完），所以按下去先確認；看完後變綠、不能再按
   // 看完：寫出字、用跟講次列表同一種方框（本人 2026-11-28，獨立審核：跟「跟隨」的勾分得開）
-  const doneTxt = h('span', null, '標記看完');
-  const doneBtn = h('button', { type: 'button', class: 'btn done-ic' }, doneTxt);
+  // 2026-12-02 本人：改成核取方塊「☐ 看完」，樣子跟「跟隨」一樣。勾下去照樣先確認；看完後保持勾著、不能再取消
+  const doneBox = h('input', { type: 'checkbox', id: 'lesson-done' });
+  const doneBtn = h('label', { class: 'check follow done-chk', for: 'lesson-done' }, doneBox, '看完');
   const paintDone = () => {
     const p = lessonProgress(l);
     const on = !!(p && p.completed);
-    const label = on ? '已看完' : '標記這一講看完';
-    doneTxt.textContent = on ? '✓ 已看完' : '標記看完';
-    doneBtn.classList.toggle('on', on); doneBtn.disabled = on;
-    doneBtn.setAttribute('aria-label', label); doneBtn.title = label;
+    doneBox.checked = on; doneBox.disabled = !key;   // 看完後不用 disabled（會變灰、跟「跟隨」不一樣）；取消勾選時由 change 立刻勾回去
+    doneBtn.classList.toggle('on', on);
+    doneBtn.title = on ? '已看完' : '標記這一講看完';
   };
-  doneBtn.addEventListener('click', () => {
-    if (!key) return;
-    if (!confirm(`標記「${l.order ? l.order + ' ' : ''}${l.lesson_title || l.title}」看完？\n看完的標記會同步到電腦和其他裝置，之後無法取消。`)) return;
+  doneBox.addEventListener('change', () => {
+    if (!key || !doneBox.checked) { paintDone(); return; }
+    if (!confirm(`標記「${l.order ? l.order + ' ' : ''}${l.lesson_title || l.title}」看完？\n看完的標記會同步到電腦和其他裝置，之後無法取消。`)) { doneBox.checked = false; return; }
     const prev = LREC.progress[key] || {};
     const el = mine() ? playerEl() : null;
     const dur = el && Number.isFinite(el.duration) ? el.duration : 0;
