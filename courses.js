@@ -273,8 +273,13 @@ async function viewCourses(cat, lane) {
     const done = all.filter((l) => (lessonProgress(l) || {}).completed).length;
     const g = grp && grp[c.id] ? grp[c.id] : {};
     const tags = g.tags || [];
+    // 有影片、有聲音各一個小圖示，放在講數前面（本人 2026-12-02：一眼看出來、表達要簡潔）。影片講次另有 mp3 的也算有聲音
+    const hasVideo = all.some((l) => l.media && l.media.kind === 'mp4');
+    const hasAudio = all.some((l) => l.media && l.media.kind && (l.media.kind !== 'mp4' || l.media.audio));
+    const media = hasVideo || hasAudio ? h('span', { class: 'media-ico', 'aria-label': [hasVideo ? '有影片' : '', hasAudio ? '有聲音' : ''].filter(Boolean).join('、') },
+      hasVideo ? svgIcon('video') : null, hasAudio ? svgIcon('audio') : null) : null;
     return h('li', null, areaColor(h('a', { class: 'item', href: '#/course/' + encodeURIComponent(c.id) }, h('span', { class: 't' }, c.title),
-      h('span', { class: 'm' }, [notesOnly(c) ? '只有筆記' : `${all.length} 講`, done ? `已看完 ${done}` : '', c.handouts.length ? `講義 ${c.handouts.length}` : '',
+      h('span', { class: 'm' }, media, [notesOnly(c) ? '只有筆記' : `${all.length} 講`, done ? `已看完 ${done}` : '', c.handouts.length ? `講義 ${c.handouts.length}` : '',
         c.notes.length ? `我的筆記 ${c.notes.length}` : '', g.teacher_label || '', ...tags.filter((x) => x !== '只有筆記')].filter(Boolean).join('・'))), null, c.category));
   };
   if (grp) {   // OM tools/learnmeta 的分組（course_groups.json，App 不移植分組規則）
