@@ -177,7 +177,8 @@ function practiceVideos(data) {
     paintFilters();
     current = matches();
     const any = !!(st.q.trim() || st.minutes || st.energy.length || st.levels.length || st.styles.length || st.fav || st.audio);
-    count.textContent = any ? `符合 ${current.length}／${data.items.length} 支` : `${data.items.length} 支`;
+    // 本人 2026-12-02：只留數字，「符合」「支」都省略
+    count.textContent = any ? `${current.length}/${data.items.length}` : String(data.items.length);
     clear.hidden = !any;
     list.replaceChildren(...(current.length ? current.map((r) => practiceRow(r)) : [h('li', { class: 'muted' }, '沒有符合的影片。試著拿掉一兩個條件，或按「清除」。')]));
     random.disabled = !current.length;
