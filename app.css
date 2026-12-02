@@ -407,7 +407,7 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .lesson-row .done { color: var(--ink-moss); font-weight: var(--fw-strong); font-size: 1.1em; }
 .lesson-row .pct { color: var(--muted); font-size: var(--fs-chip); }
 .lesson-media { margin: var(--sp-3) 0; }
-.lesson-slot { position: sticky; top: 62px; z-index: 5; background: var(--bg); }
+.lesson-slot { position: sticky; top: 62px; z-index: 5; background-color: var(--bg); background-image: var(--paper); }
 .lesson-slot .dock-media video { max-height: 38vh; }
 .lesson-slot:empty { display: none; }
 .rate-row { display: flex; flex-wrap: wrap; gap: 6px; margin: var(--sp-2) 0; }
@@ -520,13 +520,14 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .pdf-count { margin: var(--sp-2) 0 0; }
 /* iPhone 與直立 iPad：播放區釘在頂列下方、頁籤列黏在播放區下方，逐字稿在底下捲動（高度由講次頁量好放進變數） */
 @media (max-width: 899px) {
-  .lesson-layout.has-player .lesson-left { position: sticky; top: var(--bar-h, 62px); z-index: 5; background: var(--bg); padding-bottom: var(--sp-1); }
+  /* 釘住的列要不透明（逐字稿才不會從底下透出來），但用跟頁面同一張紙紋，看起來不像另外加了底色（本人 2026-12-02：三列要一致） */
+  .lesson-layout.has-player .lesson-left { position: sticky; top: var(--bar-h, 62px); z-index: 5; background-color: var(--bg); background-image: var(--paper); padding-bottom: var(--sp-1); }
   .lesson-layout.has-player .lesson-media { margin: 0; }
   .lesson-layout.has-player .lesson-slot { position: static; }
   .lesson-layout.has-player .lesson-slot .dock-media video { max-height: 30vh; }
   .lesson-layout.has-player .ticks { margin-bottom: 0; }
   .lesson-layout.has-player .lesson-right > .seg-tabs { position: sticky; top: calc(var(--bar-h, 62px) + var(--left-h, 0px)); z-index: 4; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
-    margin: 0 0 var(--sp-3); padding: 4px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+    margin: 0 0 var(--sp-3); padding: 4px 0; background-color: var(--bg); background-image: var(--paper); border-bottom: 1px solid var(--line); }
   .lesson-layout.has-player .lesson-right > .seg-tabs::-webkit-scrollbar { display: none; }
   .lesson-layout.has-player .lesson-right > .seg-tabs .filter { flex: none; min-height: 36px; padding: 2px 12px; }
   .lesson-layout.has-player .lesson-ctl { margin-top: var(--sp-1); }
