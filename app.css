@@ -446,8 +446,11 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .off-icon .off-pct { font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
 .off-icon.on { color: var(--ink-moss); }
 /* 練習播放頁：播放鈕以外都是圖示（本人 2026-11-04） */
-.p-ctl { align-items: center; gap: 4px; }
-.p-ctl .p-ic, .p-ctl .off-icon { min-width: 42px; min-height: 42px; padding: 0 8px; }
+/* 本人 2026-12-02：整排放一行，「在雲端硬碟開啟」不要掉到第二行——播放鈕只留圖示（接續時加時間）、圖示鈕收窄一點 */
+.p-ctl { align-items: center; gap: 2px; flex-wrap: nowrap; }
+.p-ctl .btn.p-play { flex: none; min-height: 42px; padding: 0 12px; gap: 6px; font-variant-numeric: tabular-nums; }
+.p-ctl .btn.p-play .i { width: 20px; height: 20px; }
+.p-ctl .p-ic, .p-ctl .off-icon { flex: none; min-width: 36px; min-height: 42px; padding: 0 5px; }
 .p-ctl .p-ic .i, .p-ctl .off-icon .i { width: 24px; height: 24px; }
 .p-ctl .p-ic.on { color: var(--ink-moss); }
 .p-ctl .p-ic[aria-pressed="true"] { color: var(--accent); }
@@ -472,6 +475,12 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .lesson-ctl label.check.follow { margin-right: auto; }
 /* 「看完」核取方塊（2026-12-02）：沿用「跟隨」的樣子，但不把後面的鈕推開；看完後勾著、不能取消，字維持一般顏色 */
 .lesson-ctl label.check.done-chk { margin-right: 0; }
+/* 「跟隨」「看完」的方塊不用系統的白底（本人 2026-12-02：太突兀）：沒勾＝淺色底＋框，勾了＝石色底＋白勾 */
+.lesson-ctl label.check.follow input { -webkit-appearance: none; appearance: none; flex: none; width: 18px; height: 18px; margin: 0; box-sizing: border-box;
+  background: var(--chip); border: 1.5px solid var(--line2); border-radius: 0; cursor: pointer; display: inline-grid; place-content: center; }
+.lesson-ctl label.check.follow input:checked { background: var(--ink-stone); border-color: var(--ink-stone); }
+.lesson-ctl label.check.follow input:checked::after { content: ""; width: 9px; height: 5px; margin-top: -2px; border: solid var(--on-color); border-width: 0 0 2px 2px; transform: rotate(-45deg); }
+.lesson-ctl label.check.follow input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .off-count { font-size: var(--fs-chip); }
 .off-list li.choice a { color: var(--fg); text-decoration: none; display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .off-list li.choice .m { color: var(--muted); font-size: var(--fs-chip); }
