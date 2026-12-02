@@ -220,6 +220,34 @@ function lessonDisplay(l, gTitle) {
 }
 const fmtDur = (x) => { if (!x) return ''; const m = Math.round(x / 60); return m >= 60 ? `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ''}` : `${Math.max(1, m)} 分`; };
 const shortCourse = (id) => { const x = COURSES && COURSES.byId.get(id); return (x ? x.title : id).replace(/^商業思維學院 - /, ''); };
+// 共用章節（本人 2026-12-02）：同一批講次也出現在哪些課的哪一章。借入的一方與被借的一方都標，
+// 每個課名都是連結，點了到那門課並捲到那一章（#/course/<id>?ch=<outline 第幾章>）
+function sharedWith(c, gi) {
+  if (!COURSES) return [];
+  if (!COURSES.sharedMap) {
+    const m = new Map();   // 講次 id → [{ cid, gi }]
+    for (const x of COURSES.byId.values()) (x.outline || []).forEach((g, i) => g.lessons.forEach((id) => {
+      if (!m.has(id)) m.set(id, []);
+      m.get(id).push({ cid: x.id, gi: i });
+    }));
+    COURSES.sharedMap = m;
+  }
+  const g = c.outline[gi];
+  const out = new Map();
+  for (const id of g.lessons) for (const o of COURSES.sharedMap.get(id) || []) if (o.cid !== c.id && !out.has(o.cid)) out.set(o.cid, o.gi);
+  // 原本開這一章的課排第一，其餘照課名
+  return [...out].map(([cid, i]) => ({ cid, gi: i, own: !(COURSES.byId.get(cid).outline[i] || {}).from }))
+    .sort((a, b) => (b.own - a.own) || shortCourse(a.cid).localeCompare(shortCourse(b.cid), 'zh-Hant'));
+}
+function sharedTag(c, gi) {
+  const xs = sharedWith(c, gi);
+  if (!xs.length) return null;
+  const link = (x) => {
+    const tg = COURSES.byId.get(x.cid).outline[x.gi];
+    return h('a', { href: `#/course/${encodeURIComponent(x.cid)}${tg && tg.head ? `?ch=${x.gi}` : ''}`, onclick: (e) => e.stopPropagation() }, `〈${shortCourse(x.cid)}〉`);
+  };
+  return h('span', { class: 'shared' }, '與', ...xs.map(link), '共用');
+}
 
 /* ── 首頁：繼續上課 ── */
 async function continueSection() {
@@ -425,6 +453,13 @@ async function viewCourseById(id, qs) {
   tb.classList.add('one-line');
   setView(head, meta, bar, slot, tb, pane);
   show(cur);
+  // 從別門課的「與〈…〉共用」點過來：捲到那一章（只捲一次，網址拿掉 ch，返回時不再跳）
+  const jumpCh = new URLSearchParams(qs || '').get('ch');
+  if (cur === 'lessons' && jumpCh != null) {
+    const el = pane.querySelector(`.ch-anchor[data-gi="${CSS.escape(jumpCh)}"]`);
+    if (el) el.scrollIntoView({ block: 'start' });
+    setQs('ch', null);
+  }
   if (openSearch) bSearch.click();
 }
 // 「複製本課全部書籤」（learn 課程頁同一顆）：照講次順序、同一講照時間，一行一筆，格式同單講的「複製成筆記格式」
@@ -485,7 +520,7 @@ function courseLessons(c) {
   };
   let unit, list = null, unitLs = [], unitN = null;
   const closeUnit = () => { if (unitN) unitN.textContent = frac(unitLs); };
-  for (const g of groups) {
+  for (const [gi, g] of groups.entries()) {
     if ((g.unit || null) !== unit) {
       closeUnit();
       unit = g.unit || null; unitLs = []; unitN = null; list = null;
@@ -500,7 +535,7 @@ function courseLessons(c) {
       const ids = new Set(g.lessons.map((l) => l.id));
       const hs = (g.from ? [] : c.handouts.filter((x) => (x.lesson_ids || []).some((id) => ids.has(id))))
         .map((x) => ({ x, d: CAT.byPath.get(vp(x.md)) })).filter((o) => o.d);
-      const shared = g.from ? h('span', { class: 'shared' }, `與〈${shortCourse(g.from)}〉共用`) : null;
+      const shared = sharedTag(c, gi);
       // 講義（本人 2026-11-28：多則時跟章名混在一起太亂）：一則＝一顆「講義」鈕；多則＝「講義 N」，點開在章名下方列出
       const hName = (x) => { const t = (x.handout_title || x.title || '').replace(/^.*｜/, ''); return /^(講義|簡報|講義與簡報)$/.test(t) ? `${g.title || ''} 講義`.trim() : t; };
       const box = hs.length > 1 ? h('ul', { class: 'ch-handouts', hidden: true }, hs.map((o) => h('li', null, h('a', { href: pageHref(o.d.p) }, hName(o.x))))) : null;
@@ -512,11 +547,11 @@ function courseLessons(c) {
           e.currentTarget.classList.toggle('open', !box.hidden); } }, `講義 ${hs.length}`, svgIcon('down'));
       const el = h('div', { class: 'chapter-head' }, h('span', { class: 'ch-title' }, g.title, shared,
         h('span', { class: 'ch-frac' }, frac(g.lessons))), hBtn);
-      const mark = h('div', { class: 'ch-anchor' });   // 章標題會黏在頂端，捲動目標放在它前面的不黏元素
+      const mark = h('div', { class: 'ch-anchor', 'data-gi': String(gi) });   // 章標題會黏在頂端，捲動目標放在它前面的不黏元素
       wrap.append(mark, el);
       if (box) wrap.append(box);
       list = null;
-      if (toc) tocItem(g.title, g.lessons, mark, !!unit, g.from ? h('span', { class: 'shared' }, '共用') : null);
+      if (toc) tocItem(g.title, g.lessons, mark, !!unit, sharedWith(c, gi).length ? h('span', { class: 'shared' }, '共用') : null);
     }
     if (!list) { list = h('ul', { class: 'list lessons' }); wrap.append(list); }
     for (const l of g.lessons) list.append(lessonRow(l, g.head ? g.title : null, nextL && l.id === nextL.id));

@@ -371,6 +371,7 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .seg-tabs.one-line::-webkit-scrollbar { display: none; }
 .seg-tabs.one-line button { flex: none; white-space: nowrap; }
 .shared { font-weight: normal; font-size: var(--fs-chip); color: var(--ink-indigo); margin-left: 6px; }
+.shared a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .chapter-head { position: sticky; top: var(--bar-h, 62px); z-index: 3; background-color: var(--bg); scroll-margin-top: var(--bar-h, 62px); }
 .unit-head { scroll-margin-top: var(--bar-h, 62px); }
 .ch-anchor { height: 0; scroll-margin-top: var(--bar-h, 62px); }
