@@ -385,7 +385,7 @@ async function viewPracticeItem(id, qs) {
       if (el) el.play().catch(() => {});
     } catch (e) { status.textContent = e.status === 404 ? '雲端硬碟上找不到這支影片（可能被移除或改了權限）。' : e.status === 401 ? 'Google 登入已過期，請重新登入。' : '讀取失敗：' + e.message; }
   };
-  const playBtn = h('button', { type: 'button', class: 'btn primary', onclick: start }, svgIcon('play'), prog && prog.t_s > 5 && (!prog.duration_s || prog.t_s < prog.duration_s * 0.95) ? `從 ${clockShort(prog.t_s)}` : '播放');
+  const playBtn = h('button', { type: 'button', class: 'btn primary', onclick: start }, svgIcon('play'), prog && prog.t_s > 5 && (!prog.duration_s || prog.t_s < prog.duration_s * 0.95) ? clockShort(prog.t_s) : '播放');   // 本人 2026-12-02：拿掉「從」
   const matBtn = icBtn('mat', '墊旁模式', { onclick: () => matMode(true) });
   const nav = list ? h('div', { class: 'doc-nav' },
     k > 0 ? h('a', { class: 'btn p-navic', href: listHref(list, k - 1), 'aria-label': '上一支', title: `上一支：${list.rows[k - 1].title}` }, svgIcon('back')) : h('span'),

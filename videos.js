@@ -154,7 +154,7 @@ async function viewVideo(id) {
     } catch (err) { status.textContent = err.status === 404 ? '雲端硬碟上找不到這支影片（可能被移除）。' : '播放失敗：' + (err.message || err); }
   };
   const p0 = pos[x.id];
-  const playBtn = h('button', { type: 'button', class: 'btn primary', onclick: start }, svgIcon('play'), p0 && startT() > 5 ? `從 ${clockShort(p0.t_s)}` : '播放');
+  const playBtn = h('button', { type: 'button', class: 'btn primary', onclick: start }, svgIcon('play'), p0 && startT() > 5 ? clockShort(p0.t_s) : '播放');   // 本人 2026-12-02：拿掉「從」
   const links = [m.url ? h('a', { class: 'btn', href: m.url, target: '_blank', rel: 'noopener noreferrer' }, svgIcon('external'), '原貼文') : null,
     m.notion_page ? h('a', { class: 'btn', href: notionUrl(String(m.notion_page).replace(/-/g, '')), target: '_blank', rel: 'noopener noreferrer' }, svgIcon('external'), 'Notion') : null];
   const sig = viewAbort.signal;
