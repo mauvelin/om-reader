@@ -383,7 +383,7 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .next-tag { display: inline-block; margin-right: 6px; padding: 0 6px; font-size: var(--fs-chip); color: var(--on-color); background: var(--accent); border-radius: 999px; }
 .chapter-head { font-size: var(--fs-body); color: var(--fg); }
 .ch-frac { margin-left: 8px; font-size: var(--fs-chip); font-weight: normal; color: var(--muted); }
-.lesson-ctl .done-ic { gap: 6px; padding: 0 10px; font-size: var(--fs-chip); font-weight: normal; }
+.lesson-ctl .done-ic { gap: 6px; padding: 0 10px; font-size: var(--fs-chip); font-weight: normal; background: var(--chip); border-color: transparent; }
 .lesson-ctl .done-ic.on { color: var(--ink-moss); background: transparent; }
 .lesson-ctl label.check.follow input { accent-color: var(--ink-stone); }
 .lesson-ctl .rate-sel { color: var(--fg); border-color: var(--line2); }
@@ -392,9 +392,10 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .lesson-right > .seg-tabs > button[role=tab] { flex: none; padding-left: 10px; padding-right: 10px; white-space: nowrap; }
 .lesson-right > .seg-tabs > .find-open { margin-left: auto; flex: none; }
 .media-row .mchip { border: 0; background: transparent; gap: 6px; overflow: visible; }
-.media-row .mchip-main { border: 1px solid var(--line2); border-radius: var(--r-btn); background: var(--card); }
-.media-row .mchip.sel .mchip-main { background: var(--chip); border-color: var(--fg); }
-.media-row .mchip .off-btn { border: 1px solid var(--line2); border-radius: var(--r-btn); }
+/* 比照分頁鈕（.filter，本人 2026-12-02：不要白底）：沒選＝淺色底無框，選中＝跟選中的分頁同一種 */
+.media-row .mchip-main { border: 1px solid transparent; border-radius: var(--r-btn); background: var(--chip); }
+.media-row .mchip.sel .mchip-main { background: var(--sel-bg); border-color: var(--sel-line); }
+.media-row .mchip .off-btn { border: 1px solid transparent; border-radius: var(--r-btn); background: var(--chip); }
 .chapter-head { flex-wrap: nowrap; justify-content: space-between; }
 .chapter-head .ch-title { min-width: 0; }
 .ch-handouts { list-style: none; margin: 0 0 var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: 0; }
