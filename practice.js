@@ -158,12 +158,10 @@ function practiceVideos(data) {
       drop('min', minute ? minute[1] : '時長', !!minute), drop('energy', sumUp(st.energy, '能量'), st.energy.length > 0),
       drop('lv', sumUp(st.levels.map((k) => (P_LEVELS.find((x) => x[0] === k) || [k, k])[1]), '等級'), st.levels.length > 0),
       drop('style', sumUp(st.styles, '風格'), st.styles.length > 0),
-      drop('sort', st.sort ? (P_SORTS.find((x) => x[0] === st.sort) || ['', '排序'])[1] : '排序', !!st.sort),
       iconSwitch('star', '只看最愛', st.fav, () => { st.fav = !st.fav; }), iconSwitch('audio', '只聽音訊', st.audio, () => { st.audio = !st.audio; }));
     const panel = open === 'min' ? P_MINUTES.map(([k, label]) => chip(label, st.minutes === k, () => { st.minutes = st.minutes === k ? '' : k; save(); paint(); }))
       : open === 'energy' ? (data.energies || ['活力', '平衡', '放鬆']).map((e) => chip(e, st.energy.includes(e), () => { st.energy = toggle(st.energy, e); save(); paint(); }))
       : open === 'lv' ? P_LEVELS.map(([k, label]) => chip(label, st.levels.includes(k), () => { st.levels = toggle(st.levels, k); save(); paint(); }))
-      : open === 'sort' ? P_SORTS.map(([k, label]) => chip(label, st.sort === k, () => { st.sort = k; open = ''; save(); paint(); }))
       : open === 'style' ? styles.map((x) => chip(x, st.styles.includes(x), () => { st.styles = toggle(st.styles, x); save(); paint(); }, styleDot(x))) : null;
     filters.replaceChildren(bar, panel ? h('div', { class: 'p-panel' }, panel) : '');
   };
@@ -194,8 +192,13 @@ function practiceVideos(data) {
     if (el) { el.classList.add('flash'); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   });
   const clear = h('button', { type: 'button', class: 'btn quiet', onclick: () => { Object.assign(st, { q: '', minutes: '', energy: [], levels: [], styles: [], fav: false, audio: false }); q.value = ''; open = ''; save(); paint(); } }, '清除');
+  // 排序放在「隨機一支」那一行的最右邊（本人 2026-12-02），用系統的下拉選單，手機上是原生選擇器
+  const sort = h('select', { class: 'btn jump p-sort' + (st.sort ? ' on' : ''), 'aria-label': '排序' },
+    P_SORTS.map(([k, label]) => h('option', { value: k }, label)));
+  sort.value = st.sort;
+  sort.addEventListener('change', () => { st.sort = sort.value; sort.classList.toggle('on', !!st.sort); save(); paint(); });
   paint();
-  return h('div', null, q, filters, h('div', { class: 'p-count' }, count, random, clear), list);
+  return h('div', null, q, filters, h('div', { class: 'p-count' }, count, random, clear, sort), list);
 }
 function practiceRow(r, href) {
   const meta = [r.style, r.level ? `Lv ${r.level}` : '', r.teacher, r.series ? r.series + (r.episode != null ? ` 第 ${r.episode} 集` : '') : '', r.kind === 'audio' ? '音訊' : ''].filter(Boolean).join('・');

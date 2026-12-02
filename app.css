@@ -594,6 +594,10 @@ li.choice .row { margin: 0; }
 .p-panel .filter { min-height: 36px; padding: 4px 10px; }
 .p-count { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-2); }
 .p-count > p { flex: 1; margin: 0; }
+.p-count .p-sort { flex: none; max-width: 9.5em; font: inherit; font-size: 14px; color: inherit; -webkit-appearance: none; appearance: none; text-overflow: ellipsis;
+  padding-right: 26px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 8px center; background-size: 14px 14px; }
+.p-count .p-sort.on { background-color: var(--sel-bg); border-color: var(--sel-line); }
 .btn[hidden] { display: none; }
 .p-energy { display: inline-block; width: 9px; height: 9px; margin-right: 5px; border: 1.5px solid currentColor; box-sizing: border-box; vertical-align: 0; }
 .p-energy[data-e="活力"] { background: currentColor; }
