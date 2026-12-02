@@ -383,7 +383,7 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .next-tag { display: inline-block; margin-right: 6px; padding: 0 6px; font-size: var(--fs-chip); color: var(--on-color); background: var(--accent); border-radius: 999px; }
 .chapter-head { font-size: var(--fs-body); color: var(--fg); }
 .ch-frac { margin-left: 8px; font-size: var(--fs-chip); font-weight: normal; color: var(--muted); }
-.lesson-ctl .done-ic { gap: 6px; padding: 0 10px; font-size: var(--fs-chip); }
+.lesson-ctl .done-ic { gap: 6px; padding: 0 10px; font-size: var(--fs-chip); font-weight: normal; }
 .lesson-ctl .done-ic.on { color: var(--ink-moss); background: transparent; }
 .lesson-ctl label.check.follow input { accent-color: var(--ink-stone); }
 .lesson-ctl .rate-sel { color: var(--fg); border-color: var(--line2); }

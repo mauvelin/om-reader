@@ -219,6 +219,13 @@ function lessonDisplay(l, gTitle) {
   return { name: t, hadDate, hadGroup };
 }
 const fmtDur = (x) => { if (!x) return ''; const m = Math.round(x / 60); return m >= 60 ? `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ''}` : `${Math.max(1, m)} 分`; };
+// 有影片、有聲音各一個小圖示（本人 2026-12-02：課程列表與講次列表同一種）。影片講次另有 mp3 的也算有聲音
+function mediaIcons(ls) {
+  const hasVideo = ls.some((l) => l.media && l.media.kind === 'mp4');
+  const hasAudio = ls.some((l) => l.media && l.media.kind && (l.media.kind !== 'mp4' || l.media.audio));
+  return hasVideo || hasAudio ? h('span', { class: 'media-ico', 'aria-label': [hasVideo ? '有影片' : '', hasAudio ? '有聲音' : ''].filter(Boolean).join('、') },
+    hasVideo ? svgIcon('video') : null, hasAudio ? svgIcon('audio') : null) : null;
+}
 const shortCourse = (id) => { const x = COURSES && COURSES.byId.get(id); return (x ? x.title : id).replace(/^商業思維學院 - /, ''); };
 // 共用章節（本人 2026-12-02）：同一批講次也出現在哪些課的哪一章。借入的一方與被借的一方都標，
 // 每個課名都是連結，點了到那門課並捲到那一章（#/course/<id>?ch=<outline 第幾章>）
@@ -302,10 +309,7 @@ async function viewCourses(cat, lane) {
     const g = grp && grp[c.id] ? grp[c.id] : {};
     const tags = g.tags || [];
     // 有影片、有聲音各一個小圖示，放在講數前面（本人 2026-12-02：一眼看出來、表達要簡潔）。影片講次另有 mp3 的也算有聲音
-    const hasVideo = all.some((l) => l.media && l.media.kind === 'mp4');
-    const hasAudio = all.some((l) => l.media && l.media.kind && (l.media.kind !== 'mp4' || l.media.audio));
-    const media = hasVideo || hasAudio ? h('span', { class: 'media-ico', 'aria-label': [hasVideo ? '有影片' : '', hasAudio ? '有聲音' : ''].filter(Boolean).join('、') },
-      hasVideo ? svgIcon('video') : null, hasAudio ? svgIcon('audio') : null) : null;
+    const media = mediaIcons(all);
     return h('li', null, areaColor(h('a', { class: 'item', href: '#/course/' + encodeURIComponent(c.id) }, h('span', { class: 't' }, c.title),
       h('span', { class: 'm' }, media, [notesOnly(c) ? '只有筆記' : `${all.length} 講`, done ? `已看完 ${done}` : '', c.handouts.length ? `講義 ${c.handouts.length}` : '',
         c.notes.length ? `我的筆記 ${c.notes.length}` : '', g.teacher_label || '', ...tags.filter((x) => x !== '只有筆記')].filter(Boolean).join('・'))), null, c.category));
@@ -486,11 +490,9 @@ function lessonRow(l, gTitle, isNext) {
   const { hadDate } = lessonDisplay(l, null);
   const lead = l.order || (hadDate ? '' : l.date || '');
   const label = [lead, t].filter(Boolean).join('　');
-  const audio = l.media && l.media.kind && /^mp3$|^m4a$/.test(l.media.kind);
-  const sub = [audio ? '聲音' : '', fmtDur(l.media && l.media.duration_s)].filter(Boolean).join('・');
   return h('li', null, h('a', { class: 'item lesson-row', href: '#/lesson/' + l.id },
     h('span', { class: 't' }, label),
-    h('span', { class: 'm' }, isNext ? h('span', { class: 'next-tag' }, '接著看') : null, sub),
+    h('span', { class: 'm' }, isNext ? h('span', { class: 'next-tag' }, '接著看') : null, mediaIcons([l]), fmtDur(l.media && l.media.duration_s)),
     progressBadge(l)));
 }
 function courseLessons(c) {
@@ -582,7 +584,7 @@ function courseLessonsLegacy(c) {
     if (!list) { list = h('ul', { class: 'list lessons' }); wrap.append(list); }
     list.append(h('li', null, h('a', { class: 'item lesson-row', href: '#/lesson/' + l.id },
       h('span', { class: 't' }, `${l.order || l.date || ''}${l.order || l.date ? '　' : ''}${l.lesson_title || l.title}`),
-      h('span', { class: 'm' }, l.media && l.media.kind ? (/^mp[34]$|^m4a$/.test(l.media.kind) && l.media.kind !== 'mp4' ? '音訊' : '影片') : ''),
+      h('span', { class: 'm' }, mediaIcons([l])),
       progressBadge(l))));
   }
   return wrap;
@@ -755,15 +757,17 @@ async function viewLesson(id, qs) {
     if (mine()) { swap.click(); return; }
     src = v; srcSet(c.id, v); paintSrc();
   };
-  const mchip = (kind, label, spec, selected, onPick) => h('span', { class: 'mchip' + (selected ? ' sel' : '') },
-    h('button', { type: 'button', class: 'mchip-main', 'aria-pressed': String(selected), onclick: onPick || null }, svgIcon(kind), label),
+  // 只留圖示＋檔案大小（本人 2026-12-02：不用再寫「影片」「聲音」兩個字）；念給螢幕閱讀器的名稱留著
+  const mchip = (kind, bytes, spec, selected, onPick) => h('span', { class: 'mchip' + (selected ? ' sel' : '') },
+    h('button', { type: 'button', class: 'mchip-main', 'aria-pressed': String(selected), onclick: onPick || null,
+      'aria-label': kind === 'video' ? '影片' : '聲音', title: kind === 'video' ? '影片' : '聲音' }, svgIcon(kind), bytes ? fmtSize(bytes) : null),
     spec ? offButton(spec, null, { icons: true }) : null);
   const paintSrc = () => {
     if (!key) { medRow.replaceChildren(); return; }
     const audioSel = mine() ? playingAlt() : wantAudio();
-    if (isAudio) { medRow.replaceChildren(mchip('audio', '聲音', offSpec, true, null)); return; }
-    const kids = [mchip('video', l.media.bytes ? `影片 ${fmtSize(l.media.bytes)}` : '影片', offSpec, !audioSel, () => pick('video'))];
-    if (alt) kids.push(mchip('audio', alt.size ? `聲音 ${fmtSize(alt.size)}` : '聲音',
+    if (isAudio) { medRow.replaceChildren(mchip('audio', l.media.bytes, offSpec, true, null)); return; }
+    const kids = [mchip('video', l.media.bytes, offSpec, !audioSel, () => pick('video'))];
+    if (alt) kids.push(mchip('audio', alt.size,
       offSpec ? { ...offSpec, key: alt.name, title: offSpec.title + '（聲音）', driveName: alt.name } : null, audioSel, () => pick('audio')));
     medRow.replaceChildren(...kids);
   };
