@@ -746,3 +746,11 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
 .ch-handouts li { padding: 0; }
 .ch-handouts a { display: block; padding: 8px var(--sp-4); font-size: var(--fs-chip); color: var(--fg); text-decoration: none; }
 .ch-handouts a:active { background: var(--chip); }
+
+/* 不用白底的按鈕（本人 2026-12-02）：比照分頁鈕的淺色底，外框保留。選中（.on）的照舊用選中色 */
+.p-bar .btn.jump, .p-count .btn.jump, .ctools .btn.icon, .ctool-slot .btn:not(.quiet), .chapter-head .btn.ch-btn { background-color: var(--chip); }
+.p-bar .btn.jump.on, .p-count .p-sort.on { background-color: var(--sel-bg); }
+/* 隨機一支選中的那一支（本人 2026-12-02 重做）：整張卡片一圈選中色的框（畫在最上層，左邊的時長色塊也框進去），
+   內文區淺選中底；原本的內陰影被時長色塊蓋住，只框到右半邊 */
+.list a.item.p-item.flash { box-shadow: none; outline: 3px solid var(--sel-line); outline-offset: -3px; }
+.list a.item.p-item.flash .p-body { background: var(--sel-bg); }
