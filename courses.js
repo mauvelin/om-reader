@@ -271,32 +271,43 @@ async function viewCourses(cat, lane) {
   const row = (c) => {
     const all = courseAll(c);
     const done = all.filter((l) => (lessonProgress(l) || {}).completed).length;
-    const tags = grp && grp[c.id] ? (grp[c.id].tags || []) : [];
+    const g = grp && grp[c.id] ? grp[c.id] : {};
+    const tags = g.tags || [];
     return h('li', null, areaColor(h('a', { class: 'item', href: '#/course/' + encodeURIComponent(c.id) }, h('span', { class: 't' }, c.title),
       h('span', { class: 'm' }, [notesOnly(c) ? '只有筆記' : `${all.length} 講`, done ? `已看完 ${done}` : '', c.handouts.length ? `講義 ${c.handouts.length}` : '',
-        c.notes.length ? `我的筆記 ${c.notes.length}` : '', ...tags.filter((x) => x !== '只有筆記')].filter(Boolean).join('・'))), null, c.category));
+        c.notes.length ? `我的筆記 ${c.notes.length}` : '', g.teacher_label || '', ...tags.filter((x) => x !== '只有筆記')].filter(Boolean).join('・'))), null, c.category));
   };
-  if (grp) {   // learn 的分組：主題 → 老師（learn 的 config/course_groups.json，App 不移植分組規則）
+  if (grp) {   // OM tools/learnmeta 的分組（course_groups.json，App 不移植分組規則）
     const shown = [...byCat.values()].flat();
     const subjects = new Map();
     for (const c of shown) {
-      const g = grp[c.id] || { subject: '其他', teacher: '未標示' };
-      if (!subjects.has(g.subject)) subjects.set(g.subject, new Map());
-      const tm = subjects.get(g.subject);
-      if (!tm.has(g.teacher)) tm.set(g.teacher, []);
-      tm.get(g.teacher).push(c);
+      const g = grp[c.id] || { subject: '其他' };
+      if (!subjects.has(g.subject)) subjects.set(g.subject, []);
+      subjects.get(g.subject).push(c);
     }
     const order = ex.courses.subject_order || [];
     const rank = (x) => { const k = order.indexOf(x); return k < 0 ? 999 : k; };
-    for (const sub of [...subjects.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'zh-Hant'))) {
-      kids.push(h('div', { class: 'sec-title subject' }, sub));
-      for (const [teacher, list] of subjects.get(sub)) kids.push(h('div', { class: 'teacher-head' }, teacher), listOf(list.map(row)));
+    if (ex.courses.unit_order) {
+      // 本人 2026-12-02：只按主題分組，同主題的課不論哪個單位開的都在一起；開課單位是卡片上的標籤，組內依單位、再依課名排
+      const uorder = ex.courses.unit_order;
+      const urank = (c) => { const k = uorder.indexOf((grp[c.id] || {}).unit); return k < 0 ? 999 : k; };
+      for (const sub of [...subjects.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'zh-Hant'))) {
+        const list = subjects.get(sub).slice().sort((a, b) => urank(a) - urank(b) || a.title.localeCompare(b.title, 'zh-Hant'));
+        kids.push(h('div', { class: 'sec-title subject' }, `${sub}（${list.length}）`), listOf(list.map(row)));
+      }
+    } else {   // 舊資料包：主題 → 老師
+      for (const sub of [...subjects.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'zh-Hant'))) {
+        kids.push(h('div', { class: 'sec-title subject' }, sub));
+        const tm = new Map();
+        for (const c of subjects.get(sub)) { const t = (grp[c.id] || {}).teacher || '未標示'; if (!tm.has(t)) tm.set(t, []); tm.get(t).push(c); }
+        for (const [teacher, list] of tm) kids.push(h('div', { class: 'teacher-head' }, teacher), listOf(list.map(row)));
+      }
     }
   } else {
     for (const [k, list] of [...byCat].sort((a, b) => b[1].length - a[1].length)) {
       kids.push(h('div', { class: 'sec-title' }, h('span', null, areaColor(h('span', { class: 'sec-dot' }), null, k), k)), listOf(list.map(row)));
     }
-    kids.push(h('p', { class: 'muted' }, '登入 Google 後，會讀 learn 匯出的分組（主題 → 老師）與概念。'));
+    kids.push(h('p', { class: 'muted' }, '登入 Google 後，會依主題分組，並顯示開課單位與概念。'));
   }
   if (loose.length) kids.push(h('details', { class: 'aux' }, h('summary', null, `不屬於任何課程（${loose.length}）`), listOf(loose.map((d) => itemLink(d)))));
   kids.push(h('p', { class: 'muted more' }, h('a', { href: '#/l/' + enc(lane) }, '改看原本的資料夾')));

@@ -105,8 +105,33 @@ async function viewPractice(qs) {
   show(view);
 }
 function styleDot(style) { return h('span', { class: 'p-dot', 'data-s': style || '' }); }
+// 等級（本人 2026-12-02 要的）：Lv 是課程方標的難度，能量是練完的狀態，兩者不重複（Lv 2 裡活力、平衡、放鬆都有），所以都留。
+// 「1-2」這種跨級的，選 Lv 1 或 Lv 2 都會出現；沒標等級的（多半是沒有原始清單的影片）歸「未標」。
+const P_LEVELS = [['1', 'Lv 1'], ['2', 'Lv 2'], ['3', 'Lv 3'], ['none', '未標']];
+const P_SORTS = [['', '預設排序'], ['dur-asc', '時長：短到長'], ['dur-desc', '時長：長到短'], ['lv-asc', '等級：低到高'], ['lv-desc', '等級：高到低']];
+function levelRange(r) {
+  const n = String(r.level || '').split('-').filter((x) => x.trim()).map(Number).filter(Number.isFinite);
+  return n.length ? [Math.min(...n), Math.max(...n)] : null;
+}
+function levelOk(r, picked) {
+  if (!picked.length) return true;
+  const rg = levelRange(r);
+  if (!rg) return picked.includes('none');
+  return picked.some((p) => p !== 'none' && Number(p) >= rg[0] && Number(p) <= rg[1]);
+}
+// 排序：時長或等級缺值的一律排最後，同值維持原本（風格→老師→系列）的順序
+function practiceSorted(rows, key) {
+  if (!key) return rows;
+  const [what, dir] = key.split('-');
+  const val = (r) => { if (what === 'dur') return r.duration_min; const rg = levelRange(r); return rg ? (dir === 'asc' ? rg[0] : rg[1]) : null; };
+  return rows.map((r, i) => [r, val(r), i]).sort((a, b) => {
+    const am = a[1] == null, bm = b[1] == null;
+    if (am || bm) return am === bm ? a[2] - b[2] : am ? 1 : -1;
+    return (dir === 'asc' ? a[1] - b[1] : b[1] - a[1]) || a[2] - b[2];
+  }).map((x) => x[0]);
+}
 function practiceVideos(data) {
-  const st = Object.assign({ q: '', minutes: '', energy: [], styles: [], fav: false, audio: false }, pstore('om-practice-filters') || {});
+  const st = Object.assign({ q: '', minutes: '', energy: [], levels: [], styles: [], fav: false, audio: false, sort: '' }, pstore('om-practice-filters') || {});
   const save = () => pstore('om-practice-filters', st);
   const styles = (data.style_order || []).filter((x) => data.items.some((i) => i.style === x))
     .concat([...new Set(data.items.map((i) => i.style).filter(Boolean))].filter((x) => !(data.style_order || []).includes(x)));
@@ -130,25 +155,30 @@ function practiceVideos(data) {
   const paintFilters = () => {
     const minute = P_MINUTES.find(([k]) => k === st.minutes);
     const bar = h('div', { class: 'p-bar' },
-      drop('min', minute ? minute[1] : '時長', !!minute), drop('energy', sumUp(st.energy, '能量'), st.energy.length > 0), drop('style', sumUp(st.styles, '風格'), st.styles.length > 0),
+      drop('min', minute ? minute[1] : '時長', !!minute), drop('energy', sumUp(st.energy, '能量'), st.energy.length > 0),
+      drop('lv', sumUp(st.levels.map((k) => (P_LEVELS.find((x) => x[0] === k) || [k, k])[1]), '等級'), st.levels.length > 0),
+      drop('style', sumUp(st.styles, '風格'), st.styles.length > 0),
+      drop('sort', st.sort ? (P_SORTS.find((x) => x[0] === st.sort) || ['', '排序'])[1] : '排序', !!st.sort),
       iconSwitch('star', '只看最愛', st.fav, () => { st.fav = !st.fav; }), iconSwitch('audio', '只聽音訊', st.audio, () => { st.audio = !st.audio; }));
     const panel = open === 'min' ? P_MINUTES.map(([k, label]) => chip(label, st.minutes === k, () => { st.minutes = st.minutes === k ? '' : k; save(); paint(); }))
       : open === 'energy' ? (data.energies || ['活力', '平衡', '放鬆']).map((e) => chip(e, st.energy.includes(e), () => { st.energy = toggle(st.energy, e); save(); paint(); }))
+      : open === 'lv' ? P_LEVELS.map(([k, label]) => chip(label, st.levels.includes(k), () => { st.levels = toggle(st.levels, k); save(); paint(); }))
+      : open === 'sort' ? P_SORTS.map(([k, label]) => chip(label, st.sort === k, () => { st.sort = k; open = ''; save(); paint(); }))
       : open === 'style' ? styles.map((x) => chip(x, st.styles.includes(x), () => { st.styles = toggle(st.styles, x); save(); paint(); }, styleDot(x))) : null;
     filters.replaceChildren(bar, panel ? h('div', { class: 'p-panel' }, panel) : '');
   };
   const matches = () => {
     const words = st.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const minute = P_MINUTES.find(([k]) => k === st.minutes);
-    return data.items.filter((r) => (!minute || minute[2](r.duration_min))
-      && (!st.energy.length || st.energy.includes(r.energy)) && (!st.styles.length || st.styles.includes(r.style))
+    return practiceSorted(data.items.filter((r) => (!minute || minute[2](r.duration_min))
+      && (!st.energy.length || st.energy.includes(r.energy)) && levelOk(r, st.levels) && (!st.styles.length || st.styles.includes(r.style))
       && (!st.fav || isFav(r.id)) && (!st.audio || r.kind === 'audio')
-      && words.every((w) => [r.title, r.style, r.teacher, r.series, r.summary, ...(r.tags || [])].join(' ').toLowerCase().includes(w)));
+      && words.every((w) => [r.title, r.style, r.teacher, r.series, r.summary, ...(r.tags || [])].join(' ').toLowerCase().includes(w))), st.sort);
   };
   const paint = () => {
     paintFilters();
     current = matches();
-    const any = !!(st.q.trim() || st.minutes || st.energy.length || st.styles.length || st.fav || st.audio);
+    const any = !!(st.q.trim() || st.minutes || st.energy.length || st.levels.length || st.styles.length || st.fav || st.audio);
     count.textContent = any ? `符合 ${current.length}／${data.items.length} 支` : `${data.items.length} 支`;
     clear.hidden = !any;
     list.replaceChildren(...(current.length ? current.map((r) => practiceRow(r)) : [h('li', { class: 'muted' }, '沒有符合的影片。試著拿掉一兩個條件，或按「清除」。')]));
@@ -163,7 +193,7 @@ function practiceVideos(data) {
     list.querySelectorAll('.flash').forEach((x) => x.classList.remove('flash'));
     if (el) { el.classList.add('flash'); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   });
-  const clear = h('button', { type: 'button', class: 'btn quiet', onclick: () => { Object.assign(st, { q: '', minutes: '', energy: [], styles: [], fav: false, audio: false }); q.value = ''; open = ''; save(); paint(); } }, '清除');
+  const clear = h('button', { type: 'button', class: 'btn quiet', onclick: () => { Object.assign(st, { q: '', minutes: '', energy: [], levels: [], styles: [], fav: false, audio: false }); q.value = ''; open = ''; save(); paint(); } }, '清除');
   paint();
   return h('div', null, q, filters, h('div', { class: 'p-count' }, count, random, clear), list);
 }
