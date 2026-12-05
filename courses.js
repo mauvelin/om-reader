@@ -717,7 +717,7 @@ async function viewLesson(id, qs) {
     const prev = LREC.progress[key] || {};
     const el = mine() ? playerEl() : null;
     const dur = el && Number.isFinite(el.duration) ? el.duration : 0;
-    LREC.progress[key] = { t_s: el ? Math.round(el.currentTime * 10) / 10 : (prev.t_s || 0), duration_s: dur ? Math.round(dur) : (prev.duration_s || 0), completed: true, at: new Date().toISOString() };
+    LREC.progress[key] = { t_s: el ? Math.round(playerPos() * 10) / 10 : (prev.t_s || 0), duration_s: dur ? Math.round(dur) : (prev.duration_s || 0), completed: true, at: new Date().toISOString() };
     LREC.recent[l.id] = { course_id: c.id, at: LREC.progress[key].at };
     lrecSave();
     paintDone();
@@ -739,8 +739,7 @@ async function viewLesson(id, qs) {
   const playingAlt = () => !!(alt && PLAYER && PLAYER.file && PLAYER.file.name === alt.name);
   const swap = h('button', { type: 'button', class: 'btn quiet fold', hidden: true });
   swap.addEventListener('click', async () => {
-    const el = playerEl();
-    const t = el ? el.currentTime || 0 : 0;
+    const t = playerPos();   // 播放器還沒載入時 currentTime 是 0，不能拿來接（本人 2026-12-05 回報）
     const toAudio = !playingAlt();
     if (!toAudio && !gHasToken() && !(await offDone(key))) { loginNote('影片沒有下載到手機，要登入 Google 才能看。'); return; }
     if (toAudio && !gHasToken() && !(await offDone(alt.name))) { loginNote('聲音檔沒有下載到手機，要登入 Google 才能聽。'); return; }

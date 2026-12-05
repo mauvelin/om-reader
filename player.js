@@ -88,7 +88,7 @@ async function playerOpen(file, { t = 0, mode, resumed = false, meta = null } = 
   modeBtn.addEventListener('click', () => { playerSwitch(); paintMode(); });
   for (const el of [v, a]) {
     el.addEventListener('playing', setupMediaSession);
-    el.addEventListener('timeupdate', () => { if (PLAYER && el === playerEl() && el.readyState >= 1) PLAYER.lastT = el.currentTime; });
+    el.addEventListener('timeupdate', () => { if (PLAYER && PLAYER.positioned && el === playerEl() && el.readyState >= 1) PLAYER.lastT = el.currentTime; });
     el.addEventListener('error', () => { if (el === playerEl()) note.textContent = `播放失敗（錯誤碼 ${el.error && el.error.code}）。可改用「雲端硬碟」開啟。`; });
     el.addEventListener('loadedmetadata', () => { el.defaultPlaybackRate = el.playbackRate = Number(playerRate()) || 1; });
     // 在播放器本身（例：全螢幕）改速度：記成之後的預設，頁面上的速度選單跟著變（本人 2026-11-04）
@@ -140,6 +140,15 @@ function playerSetRate(r) {
   try { localStorage.setItem('om-rate', r); } catch (e) { /* 略過 */ }
   for (const el of PLAYER ? [PLAYER.v, PLAYER.a] : []) el.playbackRate = Number(r) || 1;
 }
+// 目前可靠的播放位置。播放元件還沒載入（iPhone 沒按播放前常停在 readyState 0）或還沒套好起始位置時，
+// currentTime 是 0，不能拿來當位置——改用 lastT（開播時要接的位置，或最後一次可靠的位置）。
+// 本人 2026-12-05 回報：重新登入後播放器接回 1:2x:xx 但還沒按播放，這時切聲音拿到 0，從頭播、進度被蓋掉
+function playerPos() {
+  if (!PLAYER) return 0;
+  const el = playerEl();
+  if (el && PLAYER.positioned && el.readyState >= 1 && Number.isFinite(el.currentTime)) return el.currentTime;
+  return PLAYER.lastT || 0;
+}
 // 播放中每 5 秒、暫停、播完時記進度（只有從講次頁開的才有 meta）
 function playerProgress(el) {
   if (!PLAYER || !PLAYER.meta || !PLAYER.positioned || el !== playerEl() || typeof progressSave !== 'function') return;
@@ -150,12 +159,13 @@ setInterval(() => { const el = playerEl(); if (el && !el.paused) playerProgress(
 function playerSwitch() {
   if (!PLAYER) return;
   const from = playerEl();
-  const t = from.currentTime || 0;
+  const t = playerPos();
   const wasPlaying = !from.paused;
   from.pause();
   PLAYER.mode = PLAYER.mode === 'audio' ? 'video' : 'audio';
   const to = playerEl();
-  if (!to.getAttribute('src')) playerLoad(to, t); else to.currentTime = t;
+  if (!to.getAttribute('src') || to.readyState < 1) playerLoad(to, t);
+  else { to.currentTime = t; PLAYER.lastT = t; PLAYER.positioned = true; }
   if (wasPlaying) to.play().catch(() => {});
 }
 function fmtClock(s) {
@@ -188,7 +198,7 @@ function playerUnauthorized() {
 }
 function playerLoginArgs() {
   const el = playerEl();
-  const t = el && el.readyState >= 1 && el.currentTime > 0 ? el.currentTime : PLAYER.lastT;
+  const t = playerPos();
   return { returnHash: location.hash, resume: { file: PLAYER.file, t, mode: PLAYER.mode, meta: PLAYER.meta } };
 }
 function playerLoginNote() {
