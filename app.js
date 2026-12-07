@@ -73,7 +73,7 @@ async function viewSettings() {
         const e = await navigator.storage.estimate();
         const off = typeof offTotal === 'function' ? await offTotal().catch(() => 0) : 0;
         // 不顯示 quota：iOS 依裝置總容量算（約六成），不是剩餘空間，跟設定裡看到的對不上（本人 2026-12-07）
-        add('儲存空間', `這個 App 用了 ${fmtSize(e.usage || 0)}${off ? `（其中離線影音 ${fmtSize(off)}）` : ''}。${DEV_KIND} 還剩多少，要看「設定 › 一般 › ${DEV_KIND} 儲存空間」。`);
+        add('儲存空間', `這個 App 用了 ${fmtSize(e.usage || 0)}${off ? `（其中離線影音 ${fmtSize(off)}）` : ''}`);
       } catch (e) { /* 略過 */ }
     }
     if (navigator.storage && navigator.storage.persisted) {
