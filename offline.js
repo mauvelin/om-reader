@@ -137,6 +137,8 @@ async function offLookup(spec) {
   if (f && f.choices) f = f.choices.sort((a, b) => String(b.modified).localeCompare(String(a.modified)))[0];
   return f ? Number(f.size || 0) : 0;
 }
+// iOS 回報的 quota 是依裝置「總容量」算的（Safari 17 起約總容量的六成），不是剩餘空間（本人 2026-12-07：上限跟手機實際狀況不合）。
+// 所以這裡算出來的只是「iOS 最多讓 App 用到多少」，裝置真的剩多少網頁 App 查不到；空間真的不夠時，寫入會丟 QuotaExceededError（下載那邊會停下並說明）
 async function offFree() {
   try { const e = await navigator.storage.estimate(); return Math.max(0, (e.quota || 0) - (e.usage || 0)); } catch (e) { return null; }
 }
@@ -148,9 +150,9 @@ async function offTotal() {
 const fmtSize = (b) => (b >= 1 << 30 ? (b / (1 << 30)).toFixed(1) + ' GB' : fmtMB(b));
 async function offConfirm(what, bytes, always) {
   const free = await offFree();
-  if (free != null && bytes > free * 0.9) { alert(`${what}共 ${fmtSize(bytes)}，${HERE} 給 App 的空間只剩約 ${fmtSize(free)}，放不下。可以先刪掉一些離線影音（「同步」頁）。`); return false; }
+  if (free != null && bytes > free * 0.9) { alert(`${what}共 ${fmtSize(bytes)}，超過 iOS 允許這個 App 使用的上限。可以先刪掉一些離線影音（「同步」頁）。`); return false; }
   if (!always && bytes < OFF_CONFIRM_BYTES) return true;
-  return confirm(`${what}共 ${fmtSize(bytes)}${free != null ? `，${HERE} 給 App 的空間還有約 ${fmtSize(free)}` : ''}。下載時請讓 App 留在前景（退到背景會暫停，回來再按「繼續下載」）。要下載嗎？`);
+  return confirm(`${what}共 ${fmtSize(bytes)}。請先確認 ${DEV_KIND} 還有這麼多空間（設定 › 一般 › ${DEV_KIND} 儲存空間）；下載時請讓 App 留在前景（退到背景會暫停，回來再按「繼續下載」）。要下載嗎？`);
 }
 
 /* ── 下載 ── */
