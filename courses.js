@@ -741,8 +741,8 @@ async function viewLesson(id, qs) {
   swap.addEventListener('click', async () => {
     const t = playerPos();   // 播放器還沒載入時 currentTime 是 0，不能拿來接（本人 2026-12-05 回報）
     const toAudio = !playingAlt();
-    if (!toAudio && !gHasToken() && !(await offDone(key))) { loginNote('影片沒有下載到手機，要登入 Google 才能看。'); return; }
-    if (toAudio && !gHasToken() && !(await offDone(alt.name))) { loginNote('聲音檔沒有下載到手機，要登入 Google 才能聽。'); return; }
+    if (!toAudio && !gHasToken() && !(await offDone(key))) { loginNote(`影片沒有下載到 ${DEV_KIND}，要登入 Google 才能看。`); return; }
+    if (toAudio && !gHasToken() && !(await offDone(alt.name))) { loginNote(`聲音檔沒有下載到 ${DEV_KIND}，要登入 Google 才能聽。`); return; }
     src = toAudio ? 'audio' : 'video';
     srcSet(c.id, src); paintSrc(); paintOff();
     await startAt(t);

@@ -365,7 +365,7 @@ async function viewHome() {
   if (st.files) {
     const have = await idbFileCount();
     const missing = st.files - (st.pendingMedia || 0) - have;
-    if (missing > 0) kids.push(h('p', { class: 'note' }, `手機上少了 ${missing} 個檔（可能被系統清掉了）。到「同步」按「檢查更新」就會補回來。`));
+    if (missing > 0) kids.push(h('p', { class: 'note' }, `${DEV_KIND} 上少了 ${missing} 個檔（可能被系統清掉了）。到「同步」按「檢查更新」就會補回來。`));
   }
   // 繼續看
   const hist = (await getHistory()).map((x) => cat.byPath.get(x.p)).filter(Boolean).slice(0, 3);
@@ -480,7 +480,7 @@ async function viewHistory(qs) {
   const label = (k) => (k === today ? '今天' : k === today - 86400000 ? '昨天' : new Date(k).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric', weekday: 'short' }));
   const groups = new Map();
   for (const r of shown) { const k = dayKey(r.at); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
-  const kids = [h('h1', null, '看過'), h('p', { class: 'page-sub' }, '筆記的紀錄是最近 100 頁，和其他手機、平板同步（不送到電腦的 learn）；講次與練習來自學習紀錄，會和電腦、其他裝置同步。'), chips];
+  const kids = [h('h1', null, '看過'), h('p', { class: 'page-sub' }, '筆記的紀錄是最近 100 頁；講次與練習來自學習紀錄。兩者都會和其他裝置同步。'), chips];
   if (!shown.length) kids.push(h('p', { class: 'empty-box' }, '還沒有看過任何東西。'));
   for (const [k, xs] of groups) kids.push(secTitle(label(k)), listOf(xs.map((r) => r.li())));
   if ((want === 'all' || want === 'note') && rows.some((r) => r.k === 'note')) {
@@ -719,7 +719,7 @@ async function viewPage(path, q) {
     const gs = typeof gSettings === 'function' ? await gSettings() : { enabled: false };
     const hint = h('p', { class: 'note export-hint' });
     if (!gs.enabled) hint.append('這一頁的講次時間點還不能點：到「同步」頁啟用雲端硬碟功能並登入 Google 一次，讀到 learn 的匯出檔之後就能點、跳到講次頁的那一秒。');
-    else if (!gHasToken()) hint.append('這一頁的講次時間點還不能點：登入 Google 一次，讀到 learn 的匯出檔之後就能點、跳到講次頁的那一秒（讀過一次就存在這支手機，之後不用登入）。 ',
+    else if (!gHasToken()) hint.append(`這一頁的講次時間點還不能點：登入 Google 一次，讀到 learn 的匯出檔之後就能點、跳到講次頁的那一秒（讀過一次就存在${HERE}，之後不用登入）。 `,
       h('button', { type: 'button', class: 'btn', onclick: () => gLogin({ returnHash: location.hash }).catch((e) => { hint.textContent = e.message; }) }, '登入 Google'));
     else if (typeof LEXPORT_LOADING !== 'undefined' && LEXPORT_LOADING) hint.append('正在從雲端硬碟讀 learn 的匯出檔，讀完這一頁會自動更新，時間點就能點了。');
     else hint.append('這一頁的講次時間點還不能點：雲端硬碟「OM App」裡找不到 learn 的匯出檔（learn-export.json）。電腦上的 learn 跑過匯出之後，回到這一頁就能點。');

@@ -22,6 +22,11 @@ function h(tag, attrs, ...kids) {
   return e;
 }
 const fmtMB = (b) => (b / 1048576).toFixed(1) + ' MB';
+// 裝置稱呼：iPad 上寫「這台 iPad」，iPhone 上寫「這支 iPhone」（本人 2026-12-07：裝在 iPad 上還寫「手機」）。
+// iPadOS 的 Safari 自稱 Mac，用觸控點數分辨（學習紀錄的預設裝置名也用這個）
+const IS_IPAD = /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const DEV_KIND = IS_IPAD ? 'iPad' : 'iPhone';
+const HERE = IS_IPAD ? '這台 iPad' : '這支 iPhone';
 function svgIcon(name) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
@@ -289,7 +294,8 @@ async function hex16(buf) {
 }
 const BUILD_ONLY = new Set(['imgmap.json', 'build-report.md', 'README.md']);   // 只給建置用，手機不下載
 let syncing = false;
-// 下載中的進度與上一次的結果放在全域：離開同步頁再回來，新畫面接得回進度（下載本身不受換頁影響）
+// 下載中的進度與上一次的結果放在全域：離開同步頁再回來，新畫面接得回進度與結果（下載本身不受 App 內換頁影響；
+// 切到別的 App 或鎖螢幕，iOS 會暫停網頁 App，背景超過 5 分鐘上鎖就中止）
 let SYNC_NOW = null;    // { p, plan, textOnly }
 let SYNC_LAST = null;   // { res, plan, textOnly, at }
 // 第一步：比對檔案樹，算出這次要下載多少（還沒下載任何東西）
@@ -379,6 +385,7 @@ async function runSync(plan, { textOnly = false } = {}, onProgress = () => {}) {
           }
           doneFiles++;
         } catch (err) {
+          if (!KEY) err.locked = true;   // 背景太久上鎖：金鑰沒了，後面的檔都寫不進去
           if (err.rateLimited || err.status === 401 || !KEY) { stopErr = err; break; }
           failed++;
         }
@@ -398,8 +405,9 @@ async function runSync(plan, { textOnly = false } = {}, onProgress = () => {}) {
       await kvSet('state', Object.assign(prev, { partialAt: Date.now() }));
     }
     resetCaches();
-    if (complete) catPrefetch = null;
-    const res = { complete, failed, stopErr, downloaded: doneFiles, removed, rate: src.rate, textOnly };
+    // 下載完成就收掉「有新資料」：不在同步頁時跑完也要收（本人 2026-12-07：回到首頁提示還在，看起來像沒更新）
+    if (complete) { catPrefetch = null; updateInfo = null; document.querySelectorAll('.update-note').forEach((n) => n.remove()); }
+    const res = { complete, failed, stopErr, downloaded: doneFiles, total: want.length, removed, rate: src.rate, textOnly };
     SYNC_LAST = { res, plan, textOnly, at: Date.now() };
     return res;
   } finally { syncing = false; SYNC_NOW = null; }

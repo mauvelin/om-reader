@@ -140,12 +140,17 @@ async function offLookup(spec) {
 async function offFree() {
   try { const e = await navigator.storage.estimate(); return Math.max(0, (e.quota || 0) - (e.usage || 0)); } catch (e) { return null; }
 }
+// 離線影音占了多少（下載完的算整檔、下載中的算已下載的部分）：同步頁「儲存空間」那一行用
+async function offTotal() {
+  if (!KEY) return 0;
+  return Object.values(await offIndex()).reduce((n, e) => n + (e.state === 'done' ? e.size : e.done || 0), 0);
+}
 const fmtSize = (b) => (b >= 1 << 30 ? (b / (1 << 30)).toFixed(1) + ' GB' : fmtMB(b));
 async function offConfirm(what, bytes, always) {
   const free = await offFree();
-  if (free != null && bytes > free * 0.9) { alert(`${what}共 ${fmtSize(bytes)}，這支手機給 App 的空間只剩約 ${fmtSize(free)}，放不下。可以先刪掉一些離線影音（「同步」頁）。`); return false; }
+  if (free != null && bytes > free * 0.9) { alert(`${what}共 ${fmtSize(bytes)}，${HERE} 給 App 的空間只剩約 ${fmtSize(free)}，放不下。可以先刪掉一些離線影音（「同步」頁）。`); return false; }
   if (!always && bytes < OFF_CONFIRM_BYTES) return true;
-  return confirm(`${what}共 ${fmtSize(bytes)}${free != null ? `，手機給 App 的空間還有約 ${fmtSize(free)}` : ''}。下載時請讓 App 留在前景（退到背景會暫停，回來再按「繼續下載」）。要下載嗎？`);
+  return confirm(`${what}共 ${fmtSize(bytes)}${free != null ? `，${HERE} 給 App 的空間還有約 ${fmtSize(free)}` : ''}。下載時請讓 App 留在前景（退到背景會暫停，回來再按「繼續下載」）。要下載嗎？`);
 }
 
 /* ── 下載 ── */
@@ -181,7 +186,7 @@ async function offRun() {
       catch (err) {
         e.state = 'paused';
         e.err = err.status === 401 ? 'Google 登入過期，重新登入後按「繼續下載」'
-          : err.name === 'QuotaExceededError' ? '手機的儲存空間不夠'
+          : err.name === 'QuotaExceededError' ? `${DEV_KIND} 的儲存空間不夠`
             : err.status === 404 ? '雲端硬碟上找不到這個檔'
               : '下載中斷：' + (err.message || err);
         if (KEY) await offSave();
@@ -280,7 +285,7 @@ async function offSweep() {
 // 暫停 →「繼續 45%」；排隊 →「排隊中」；完成 →「✓ 已下載」（點了問要不要刪）
 // opts.icons：講次頁控制列用圖示（本人 2026-11-04）——沒下載＝下載圖示；已下載＝打勾圖示；下載中＝45%（強調色）；暫停＝45%（灰）；排隊＝時鐘
 function offButton(spec, onChange, opts = {}) {
-  const btn = h('button', { type: 'button', class: 'btn quiet off-btn' + (opts.icons ? ' off-icon' : ''), title: '下載到這支手機，沒網路也能看、能聽' });
+  const btn = h('button', { type: 'button', class: 'btn quiet off-btn' + (opts.icons ? ' off-icon' : ''), title: `下載到${HERE}，沒網路也能看、能聽` });
   const paint = async () => {
     if (!btn.isConnected && btn.dataset.painted) { OFF_LISTENERS.delete(listener); return; }
     btn.dataset.painted = '1';
@@ -288,7 +293,7 @@ function offButton(spec, onChange, opts = {}) {
     btn.classList.toggle('on', !!(e && e.state === 'done'));
     // 講次頁播放中（外層 .compact）只顯示短字：✓／45%／繼續／排隊；完整的字在 title 與同步頁
     const short = !!btn.closest('.compact');
-    const label = !e ? '下載到手機' : e.state === 'done' ? '已下載' : e.state === 'paused' ? (e.done ? `繼續下載（${offPct(e)}%）` : '下載到手機') : e.state === 'queued' ? '排隊等下載' : `下載中 ${offPct(e)}%`;
+    const label = !e ? `下載到 ${DEV_KIND}` : e.state === 'done' ? '已下載' : e.state === 'paused' ? (e.done ? `繼續下載（${offPct(e)}%）` : `下載到 ${DEV_KIND}`) : e.state === 'queued' ? '排隊等下載' : `下載中 ${offPct(e)}%`;
     if (opts.icons) {
       const st = !e ? 'none' : e.state === 'paused' && !e.done ? 'none' : e.state;
       btn.replaceChildren(...(st === 'none' ? [svgIcon('download')] : st === 'done' ? [svgIcon('downloaded')] : st === 'queued' ? [svgIcon('clock')]
@@ -297,7 +302,7 @@ function offButton(spec, onChange, opts = {}) {
       btn.textContent = !e ? '下載' : e.state === 'done' ? (short ? '✓' : '✓ 已下載') : e.state === 'paused' ? (e.done ? (short ? '繼續' : `繼續 ${offPct(e)}%`) : '下載') : e.state === 'queued' ? (short ? '排隊' : '排隊中') : (short ? `${offPct(e)}%` : `下載 ${offPct(e)}%`);
     }
     btn.setAttribute('aria-label', label);
-    btn.title = e && e.err ? e.err : e && e.state === 'done' ? `已存在這支手機（${fmtSize(e.size)}）；點一下可刪除` : label;
+    btn.title = e && e.err ? e.err : e && e.state === 'done' ? `已存在${HERE}（${fmtSize(e.size)}）；點一下可刪除` : label;
     if (onChange) onChange(e);
   };
   const listener = (k) => { if (k == null || k === spec.key) paint(); };
@@ -374,7 +379,6 @@ async function offSection() {
   const ix = await offIndex();
   const rows = Object.entries(ix).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
   const total = rows.reduce((n, [, e]) => n + (e.state === 'done' ? e.size : e.done), 0);
-  const free = await offFree();
   const out = h('p', { class: 'status', role: 'status' });
   // 已看完的講次（學習紀錄的「看完」，任一裝置看完都算）；練習影片會重複練，不算
   const seen = new Set();
@@ -394,7 +398,7 @@ async function offSection() {
     return h('li', { class: 'choice' }, h('a', { href }, h('span', { class: 't' }, e.title), h('span', { class: 'm' }, `${e.kind === 'practice' ? '練習・' : e.kind === 'video' ? '' : '講次・'}${offIsVideo(e) ? '影片' : '聲音'}・${state}${seen.has(key) ? '・已看完' : ''}`)), h('div', { class: 'row' }, resume, del));
   }) : []);
   const clear = rows.length ? h('button', { type: 'button', class: 'btn quiet danger', onclick: async () => {
-    if (!confirm(`刪除這支手機上全部 ${rows.length} 個離線影音（${fmtSize(total)}）？`)) return;
+    if (!confirm(`刪除${HERE} 上全部 ${rows.length} 個離線影音（${fmtSize(total)}）？`)) return;
     for (const [key] of rows) await offRemove(key);
     route();
   } }, '刪除全部離線影音') : null;
@@ -407,7 +411,8 @@ async function offSection() {
   } }, `刪除已看完的（${doneRows.length} 講、${fmtSize(doneBytes)}）`) : null;
   offSweep().catch(() => {});
   return [secTitle('離線影音'), h('div', { class: 'card' },
-    h('p', { class: 'muted set-line' }, `共 ${rows.length} 個、${fmtSize(total)}${free != null ? `・手機給 App 的空間還有約 ${fmtSize(free)}` : ''}`),
+    // 剩餘空間只在最下面「儲存空間」寫一次；說明只留不看就不會知道的那句（本人 2026-12-07：其他的已經知道了）
+    h('p', { class: 'muted set-line' }, rows.length ? `共 ${rows.length} 個、${fmtSize(total)}` : '還沒有離線影音：在講次頁、練習頁按下載圖示。'),
     rows.length ? list : null, out, clear ? h('div', { class: 'row' }, clearDone, clear) : null,
-    h('p', { class: 'muted' }, '在講次頁、練習頁按下載圖示，或在課程頁下載整門課；沒網路、沒登入也能看、能聽，內容加密存在這支手機。影片很大，下載時請讓 App 留在前景。'))];
+    rows.length ? h('p', { class: 'muted' }, '下載影片時請讓 App 留在前景；離開會暫停，回來會接著下載。') : null)];
 }

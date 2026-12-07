@@ -146,10 +146,7 @@ function recStable(v) {
 }
 
 /* ── 設定與狀態（加密存在這支手機） ── */
-function recDefaultDevice() {
-  const ua = navigator.userAgent || '';
-  return /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'ipad' : 'iphone';
-}
+function recDefaultDevice() { return IS_IPAD ? 'ipad' : 'iphone'; }   // IS_IPAD 在 core.js
 async function recState() {
   const rec = await kvGet('rec-sync');
   let st = {};
@@ -161,7 +158,7 @@ async function recState() {
 async function recSaveState(st) { await kvSet('rec-sync', await seal(te.encode(JSON.stringify(st)))); }
 function recDeviceError(v) {
   if (!REC_DEVICE_RE.test(v)) return '裝置名只能用小寫英文、數字與 -，最多 32 個字。';
-  if (v === 'pc') return 'pc 保留給電腦上的 learn，請換一個名字。';
+  if (v === 'pc') return 'pc 是電腦用的名字，請換一個。';
   return null;
 }
 
@@ -196,7 +193,7 @@ async function recSyncOnce() {
   if (!(await gSettings()).enabled) return { skip: '雲端硬碟功能沒啟用' };
   const st = await recState();
   if (st.off) return { skip: '紀錄同步已關閉' };
-  if (!gHasToken()) return (RSYNC.last = { ok: false, at: Date.now(), msg: '還沒登入 Google，這段時間的紀錄先存在這支手機，登入後會補寫。' });
+  if (!gHasToken()) return (RSYNC.last = { ok: false, at: Date.now(), msg: `還沒登入 Google，這段時間的紀錄先存在${HERE}，登入後會補寫。` });
   await lrec();
   RSYNC.dirty = false;
   const device = st.device;
@@ -393,25 +390,24 @@ async function recSection() {
     if (!r) { out.textContent = st.at ? `上次同步紀錄：${new Date(st.at).toLocaleString('zh-TW')}。` : '還沒同步過。'; return; }
     if (r.skip) { out.textContent = r.skip + '。'; return; }
     if (!r.ok) { out.textContent = r.msg; return; }
+    // 平常只講一行：幾點同步完成、從別台併進幾筆（本人 2026-12-07：訊息太長）。
+    // 有檔被略過、閱讀紀錄沒同步成功時，才在下面展開細節
     const t = new Date(r.at).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
-    // 本人 2026-11-03：「這支手機沒有要更新的」被讀成「手機的變動沒被偵測到」——改成分開講兩個方向
-    const hhmm = (x) => new Date(x).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
-    const parts = [`${t} 同步完成`,
-      r.devices.length ? (r.changed ? `從 ${r.devices.join('、')} 併進 ${r.changed} 筆新紀錄` : `${r.devices.join('、')} 沒有新的紀錄要併進來`) : '資料夾裡還沒有其他裝置的紀錄',
-      r.wrote ? `這支手機的紀錄已寫入 ${r.device}.json` : `這支手機的變動${r.wroteAt ? `在 ${hhmm(r.wroteAt)} ` : ''}就已自動寫入 ${r.device}.json，沒有新的要寫`];
-    out.textContent = parts.join('；') + '。電腦上的 learn 每 5 分鐘讀一次，之後重新整理 learn 的頁面就看得到。';
-    if (r.skipped.length) out.append(h('br'), '略過：' + r.skipped.map(([n, why]) => `${n}（${why}）`).join('；'));
     const rd = r.reads;
-    if (rd) out.append(h('br'), rd.err ? `筆記的閱讀紀錄這次沒同步成功（${rd.err}），下次會重試。`
-      : `筆記的閱讀紀錄：${rd.devices.length ? (rd.changed ? `從 ${rd.devices.join('、')} 併進 ${rd.changed} 筆` : `${rd.devices.join('、')} 沒有新的`) : '還沒有其他手機、平板的紀錄'}${rd.wrote ? `，這支手機的已寫入「閱讀/${r.device}.json」` : ''}。`
-        + (rd.skipped.length ? '略過：' + rd.skipped.map(([n, why]) => `${n}（${why}）`).join('；') : ''));
+    const got = (r.changed || 0) + (rd && !rd.err ? rd.changed || 0 : 0);
+    out.textContent = `${t} 同步完成，${got ? `從其他裝置併進 ${got} 筆` : '其他裝置沒有新的紀錄'}。`;
+    const issues = [];
+    if (r.skipped.length) issues.push('學習紀錄略過：' + r.skipped.map(([n, why]) => `${n}（${why}）`).join('；'));
+    if (rd && rd.err) issues.push(`筆記的閱讀紀錄這次沒同步成功（${rd.err}），下次會重試。`);
+    else if (rd && rd.skipped.length) issues.push('閱讀紀錄略過：' + rd.skipped.map(([n, why]) => `${n}（${why}）`).join('；'));
+    if (issues.length) out.append(h('details', { class: 'set-more' }, h('summary', null, `有 ${issues.length} 件要注意`), ...issues.map((x) => h('p', { class: 'muted' }, x))));
   };
   show(RSYNC.last);
   const on = h('input', { type: 'checkbox', id: 'rec-on' });
   on.checked = !st.off;
   on.addEventListener('change', async () => { const s = await recState(); s.off = !on.checked; await recSaveState(s); route(); });
-  const onRow = h('label', { class: 'check', for: 'rec-on' }, on, '和電腦（learn）與其他裝置同步學習進度、書籤、最愛、練習紀錄；筆記的閱讀紀錄只和其他手機、平板同步');
-  if (st.off) return [secTitle('學習紀錄同步'), h('div', { class: 'card' }, onRow, h('p', { class: 'muted' }, '已關閉：紀錄只存在這支手機。'))];
+  const onRow = h('label', { class: 'check', for: 'rec-on' }, on, '和其他裝置同步學習進度、書籤、最愛、練習紀錄與筆記的閱讀紀錄');
+  if (st.off) return [secTitle('學習紀錄同步'), h('div', { class: 'card' }, onRow, h('p', { class: 'muted' }, `已關閉：紀錄只存在${HERE}。`))];
   const dev = h('input', { id: 'rec-device', type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', value: st.device, maxlength: '32' });
   const saveDev = h('button', { type: 'button', class: 'btn' }, '儲存裝置名');
   saveDev.addEventListener('click', async () => {
@@ -433,6 +429,6 @@ async function recSection() {
   const more = h('details', { class: 'set-more' }, h('summary', null, `設定：開關、裝置名（目前 ${st.device}）`),
     onRow,
     h('div', { class: 'field' }, h('label', { for: 'rec-device' }, '這台裝置的名字（紀錄檔名）'), dev), h('div', { class: 'row' }, saveDev),
-    h('p', { class: 'muted' }, '紀錄放在雲端硬碟「OM App/紀錄/」，每台裝置寫自己的那一個（電腦上的 learn 寫 pc.json）；筆記的閱讀紀錄放在「OM App/閱讀/」。開 App、回到前景時讀別台的；有變動時寫，播放中的進度與讀到的位置最多每分鐘一次。'));
+    h('p', { class: 'muted' }, '紀錄放在雲端硬碟「OM App/紀錄/」與「OM App/閱讀/」，每台裝置寫自己的那一個檔。開 App、回到前景時讀別台的；有變動時寫，播放中的進度與讀到的位置最多每分鐘一次。'));
   return [secTitle('學習紀錄同步'), h('div', { class: 'card' }, out, h('div', { class: 'row' }, now), more)];
 }

@@ -32,36 +32,17 @@ async function googleSection() {
     e.preventDefault();
     const v = client.value.trim();
     if (!/\.apps\.googleusercontent\.com$/.test(v)) { out.textContent = '用戶端 ID 應該以 .apps.googleusercontent.com 結尾。'; return; }
-    await gSaveSettings({ client: v }); client.value = ''; out.textContent = '已儲存（加密存在這支手機）。';
+    await gSaveSettings({ client: v }); client.value = ''; out.textContent = `已儲存（加密存在${HERE}）。`;
   });
   clientForm.append(clientUser, h('div', { class: 'field' }, h('label', { for: 'g-client' }, 'OAuth 用戶端 ID'), client), h('div', { class: 'row' }, saveBtn),
-    h('p', { class: 'muted' }, '按「儲存用戶端 ID」時，iPhone 會問要不要存進密碼；存了之後重裝 App，點這一格就能從鑰匙圈填入（選「Google OAuth 用戶端 ID」那一筆）。'));
+    h('p', { class: 'muted' }, `按「儲存用戶端 ID」時，${DEV_KIND} 會問要不要存進密碼；存了之後重裝 App，點這一格就能從鑰匙圈填入（選「Google OAuth 用戶端 ID」那一筆）。`));
   const loginBtn = h('button', { type: 'button', class: gHasToken() ? 'btn' : 'btn primary' }, gHasToken() ? '重新登入 Google' : '登入 Google');
   loginBtn.addEventListener('click', () => gLogin({ returnHash: '#/settings' }).catch((e) => { out.textContent = e.message; }));
   const state = h('p', { class: 'muted set-line' }, gHasToken() ? `已登入，約 ${gMinutesLeft()} 分鐘後失效。` : '還沒登入。登入約一小時失效，只存在記憶體。');
-  const q = h('input', { id: 'g-q', type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: '雲端硬碟上的檔名，例如 …｜00.01.課程介紹.mp4' });
-  const found = h('div');
-  const findBtn = h('button', { type: 'button', class: 'btn' }, '找');
-  findBtn.addEventListener('click', async () => {
-    found.replaceChildren();
-    const name = q.value.trim();
-    if (!name) return;
-    try {
-      const hit = await driveFind(name, { fresh: true });
-      if (!hit) { out.textContent = '雲端硬碟上找不到這個檔名。'; return; }
-      const show = (f) => {
-        out.textContent = `找到 ${f.mime}，${fmtMB(f.size)}。`;
-        found.replaceChildren(h('div', { class: 'row' },
-          h('button', { type: 'button', class: 'btn primary', onclick: () => playerOpen(f) }, '在 App 裡播放'),
-          h('a', { class: 'btn', href: driveViewUrl(f.id), target: '_blank', rel: 'noopener noreferrer' }, svgIcon('external'), '雲端硬碟')));
-      };
-      if (hit.choices) driveChooser(hit, found, show); else show(hit);
-    } catch (e) { out.textContent = e.status === 401 ? 'Google 登入已過期，請重新登入。' : '查詢失敗：' + e.message; }
-  });
-  const more = h('details', { class: 'set-more', open: !s.client }, h('summary', null, '設定：啟用、OAuth 用戶端 ID、用檔名測試'),
+  // 「用檔名找一支來播」是開發時的除錯工具，日常用不到，2026-12-07 拿掉（本人）
+  const more = h('details', { class: 'set-more', open: !s.client }, h('summary', null, '設定：啟用、OAuth 用戶端 ID'),
     enableRow,
-    clientForm,
-    h('div', { class: 'field' }, h('label', { for: 'g-q' }, '測試：用檔名找一支來播'), q), h('div', { class: 'row' }, findBtn), found);
+    clientForm);
   return [secTitle('Google 雲端硬碟'), h('div', { class: 'card' }, state, h('div', { class: 'row' }, loginBtn), out, more)];
 }
 
@@ -81,35 +62,50 @@ async function viewSettings() {
   const checkBtn = h('button', { type: 'button', class: 'btn primary' }, svgIcon('sync'), '檢查更新');
   const choice = h('div', { class: 'row', hidden: true });
   const info = h('dl', { class: 'kv' });
+  // 儲存空間合成一行（本人 2026-12-07：數字沒跟著變、和離線影音那區各寫一次）：已用（其中離線影音）／上限。
+  // 上限是 iOS 給這個 App 的，平常不會變；已用在離線影音下載、刪除時重算
   const fillInfo = async () => {
-    info.replaceChildren();
-    const s = (await kvGet('state')) || {};
-    const add = (k, v) => info.append(h('dt', null, k), h('dd', null, v));
+    const rows = [];
+    const add = (k, v) => rows.push(h('dt', null, k), h('dd', null, v));
     paintDataLine();
     if (navigator.storage && navigator.storage.estimate) {
-      try { const e = await navigator.storage.estimate(); add('手機已用', `${fmtMB(e.usage || 0)}／配額 ${fmtMB(e.quota || 0)}`); } catch (e) { /* 略過 */ }
+      try {
+        const e = await navigator.storage.estimate();
+        const off = typeof offTotal === 'function' ? await offTotal().catch(() => 0) : 0;
+        add('儲存空間', `已用 ${fmtSize(e.usage || 0)}${off ? `（其中離線影音 ${fmtSize(off)}）` : ''}／上限 ${fmtSize(e.quota || 0)}`);
+      } catch (e) { /* 略過 */ }
     }
     if (navigator.storage && navigator.storage.persisted) {
-      try { add('持久儲存', (await navigator.storage.persisted()) ? '是' : '否'); } catch (e) { /* 略過 */ }
+      try { if (!(await navigator.storage.persisted())) add('持久儲存', `沒有：${DEV_KIND} 空間不夠時，iOS 可能清掉這個 App 的資料，之後要重新同步。`); } catch (e) { /* 略過 */ }
     }
+    info.replaceChildren(...rows);
   };
+  let infoTimer = null;   // 離線影音每下載一塊都會通知：最多 3 秒重算一次；離開這一頁就不再聽
+  const onOff = () => {
+    if (!document.contains(info)) { OFF_LISTENERS.delete(onOff); return; }
+    if (!infoTimer) infoTimer = setTimeout(() => { infoTimer = null; fillInfo(); }, 3000);
+  };
+  if (typeof OFF_LISTENERS !== 'undefined') OFF_LISTENERS.add(onOff);
   const showProg = (p) => {
     prog.max = Math.max(1, p.totalBytes); prog.value = p.doneBytes;
-    out.textContent = `下載中 ${p.doneFiles}／${p.totalFiles}（${fmtMB(p.doneBytes)}／${fmtMB(p.totalBytes)}）${p.failed ? `，失敗 ${p.failed}` : ''}。離開這一頁也會繼續下載。`;
+    out.textContent = `下載中 ${p.doneFiles}／${p.totalFiles}（${fmtMB(p.doneBytes)}／${fmtMB(p.totalBytes)}）${p.failed ? `，失敗 ${p.failed}` : ''}。換到 App 的其他頁面會繼續下載；切到別的 App 或鎖螢幕會暫停。`;
     showQuota(p.rate);
   };
   const showResult = (res, plan, textOnly) => {
       showQuota(res.rate);
-      if (res.complete) updateInfo = null;
+      const left = Math.max(0, (res.total || 0) - res.downloaded);
+      const resume = (when) => `已下載的都保留了，還差 ${left} ${plan.packed ? '包' : '個檔'}，${when || ''}再按「檢查更新」會接著下載。`;
+      const resetAt = res.rate && res.rate.reset ? new Date(res.rate.reset * 1000).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }) + ' 後' : '稍後';
       if (res.complete) out.textContent = `同步完成：下載 ${res.downloaded} ${plan.packed ? '包' : '個檔'}，清掉 ${res.removed} 筆舊資料。${textOnly ? '圖片與附件留到下次。' : ''}`;
-      else if (res.stopErr && res.stopErr.rateLimited) out.textContent = `GitHub 每小時額度用完，已下載的都保留了。${res.rate && res.rate.reset ? new Date(res.rate.reset * 1000).toLocaleTimeString('zh-TW') + ' 後' : '稍後'}再同步會接著下載。`;
-      else if (res.stopErr) out.textContent = `同步中止：${res.stopErr.message}`;
-      else out.textContent = `同步未完成：${res.failed} 個檔下載失敗，再同步一次會補抓。`;
+      else if (res.stopErr && res.stopErr.rateLimited) out.textContent = `GitHub 每小時額度用完。${resume(resetAt)}`;
+      else if (res.stopErr && res.stopErr.locked) out.textContent = `下載途中 App 上鎖了（切到背景超過 5 分鐘）。${resume()}`;
+      else if (res.stopErr) out.textContent = `同步中止：${res.stopErr.message}。${resume()}`;
+      else out.textContent = `同步沒跑完：${res.failed} 個檔下載失敗。${resume()}`;
   };
   // 回到這一頁時下載還在跑：接上進度，跑完顯示結果
   const watch = () => {
     choice.hidden = true; checkBtn.disabled = true; prog.hidden = false;
-    if (SYNC_NOW && SYNC_NOW.p) showProg(SYNC_NOW.p); else out.textContent = '下載中…離開這一頁也會繼續下載。';
+    if (SYNC_NOW && SYNC_NOW.p) showProg(SYNC_NOW.p); else out.textContent = '下載中…換到 App 的其他頁面會繼續下載。';
     const timer = setInterval(() => {
       if (!document.contains(prog)) { clearInterval(timer); return; }
       if (SYNC_NOW && SYNC_NOW.p) { showProg(SYNC_NOW.p); return; }
@@ -158,24 +154,26 @@ async function viewSettings() {
     } finally { checkBtn.disabled = false; }
   });
   const lockBtn = h('button', { type: 'button', class: 'btn', onclick: () => { lockNow(); route(); } }, svgIcon('lock'), '立刻上鎖');
-  const clearBtn = h('button', { type: 'button', class: 'btn quiet danger' }, '刪除手機上的全部資料');
+  const clearBtn = h('button', { type: 'button', class: 'btn quiet danger' }, `刪除${HERE} 上的全部資料`);
   clearBtn.addEventListener('click', async () => {
-    if (!confirm('刪除這支手機上的全部資料、token 與開啟鎖設定？（資料 repo 不受影響，之後可以重新同步）')) return;
+    if (!confirm(`刪除${HERE} 上的全部資料、token 與開啟鎖設定？（資料 repo 不受影響，之後可以重新同步）`)) return;
     await wipeAll();
     location.hash = '#/';
     route();
   });
   // 同步頁（本人 2026-11-04 最後整理）：每一區最上面是狀態與最常按的鈕；只設定一次的欄位收進各區的「設定」，
-  // 還沒設定過才自動展開。順序：資料更新 → Google 雲端硬碟 → 學習紀錄同步 → 離線影音 → 這支手機
+  // 還沒設定過才自動展開。順序：資料更新 → Google 雲端硬碟 → 學習紀錄同步 → 離線影音 → 這台裝置
   const dataLine = h('p', { class: 'muted set-line' });
   const paintDataLine = async () => {
     const s = (await kvGet('state')) || {};
-    dataLine.textContent = s.syncedAt ? `上次同步 ${new Date(s.syncedAt).toLocaleString('zh-TW', { dateStyle: 'medium', timeStyle: 'short' })}・資料版本 ${s.commit ? s.commit.slice(0, 7) : '—'}${s.pendingMedia ? `・還有 ${s.pendingMedia} 個圖片與附件沒下載` : ''}` : '還沒同步過。先在下面「設定」填資料 repo 與唯讀 token，再按「檢查更新」。';
+    const partial = s.partialAt && (!s.syncedAt || s.partialAt > s.syncedAt) && !syncing;   // 上次下載沒跑完（重開 App 也看得到）
+    dataLine.textContent = (s.syncedAt ? `上次同步 ${new Date(s.syncedAt).toLocaleString('zh-TW', { dateStyle: 'medium', timeStyle: 'short' })}・資料版本 ${s.commit ? s.commit.slice(0, 7) : '—'}${s.pendingMedia ? `・還有 ${s.pendingMedia} 個圖片與附件沒下載` : ''}` : '還沒同步過。先在下面「設定」填資料 repo 與唯讀 token，再按「檢查更新」。')
+      + (partial ? `・${new Date(s.partialAt).toLocaleString('zh-TW', { dateStyle: 'medium', timeStyle: 'short' })} 那次下載沒跑完，按「檢查更新」會接著下載` : '');
   };
   const dataSet = h('details', { class: 'set-more', open: !(cfg.repo && cfg.token) }, h('summary', null, '設定：資料 repo 與唯讀 token'),
     h('div', { class: 'field' }, h('label', { for: 'cfg-repo' }, '資料 repo（擁有者/名稱）'), repo),
     h('div', { class: 'field' }, h('label', { for: 'cfg-token' }, '唯讀 token'), token),
-    h('p', { class: 'muted' }, 'repo 名稱與 token 只存在這支手機，以 Face ID 導出的金鑰加密；token 到期後在這裡貼上新的。'));
+    h('p', { class: 'muted' }, `repo 名稱與 token 只存在${HERE}，以 Face ID 導出的金鑰加密；token 到期後在這裡貼上新的。`));
   setView(h('h1', null, '同步與設定'),
     secTitle('資料更新'),
     h('div', { class: 'card' }, dataLine, h('div', { class: 'row' }, checkBtn), out, choice, prog, quota, dataSet),
@@ -183,10 +181,11 @@ async function viewSettings() {
     ...((await gSettings()).enabled ? await recSection() : []),
     ...(((await gSettings()).enabled || Object.keys(await offIndex()).length) ? await offSection() : []),
     ...(await resolverSection()),
-    secTitle('這支手機'), h('div', { class: 'card' }, info, h('div', { class: 'row' }, lockBtn, clearBtn)));
+    secTitle(HERE), h('div', { class: 'card' }, info, h('div', { class: 'row' }, lockBtn, clearBtn)));
   paintDataLine();
   fillInfo();
   if (syncing) watch();   // 下載途中離開又回來
+  else if (SYNC_LAST && !SYNC_LAST.res.complete) showResult(SYNC_LAST.res, SYNC_LAST.plan, SYNC_LAST.textOnly);   // 不在這一頁時停掉的：說停在哪、怎麼接
 }
 
 function lockScreen(title, text, btnLabel, action, extra) {
@@ -199,7 +198,7 @@ function lockScreen(title, text, btnLabel, action, extra) {
     unlockStep = (t) => { step = t; out.textContent = t; };
     const watchdog = setTimeout(() => {
       if (!out.isConnected) return;
-      out.replaceChildren(`停在「${step || '開始'}」超過 20 秒。${dbBlocked ? '手機上的資料庫被另一個 App 視窗佔著。' : ''}`,
+      out.replaceChildren(`停在「${step || '開始'}」超過 20 秒。${dbBlocked ? `${DEV_KIND} 上的資料庫被另一個 App 視窗佔著。` : ''}`,
         h('br'), h('button', { type: 'button', class: 'btn', onclick: () => location.reload() }, '重新開啟'));
       btn.disabled = false;
     }, 20000);
@@ -212,13 +211,13 @@ function lockScreen(title, text, btnLabel, action, extra) {
   btn.focus();
 }
 async function viewSetupLock() {
-  lockScreen('先設定開啟鎖', '手機上的資料會用 Face ID 導出的金鑰加密，沒有你的臉就讀不到。接下來 iOS 會問你要不要把「OM Reader」的通行金鑰存進「密碼」，請同意。',
+  lockScreen('先設定開啟鎖', `${DEV_KIND} 上的資料會用 Face ID 導出的金鑰加密，沒有你的臉就讀不到。接下來 iOS 會問你要不要把「OM Reader」的通行金鑰存進「密碼」，請同意。`,
     '用 Face ID 建立開啟鎖', async () => { await setupLock(); location.hash = '#/settings'; });
 }
 async function viewLock() {
-  const reset = h('button', { type: 'button', class: 'btn quiet' }, '解不開？重設這支手機');
+  const reset = h('button', { type: 'button', class: 'btn quiet' }, `解不開？重設${HERE}`);
   reset.addEventListener('click', async () => {
-    if (!confirm('找不到通行金鑰或一直解不開時才用：刪除這支手機上的全部資料，重新設定開啟鎖、重新同步。資料 repo 不受影響。')) return;
+    if (!confirm(`找不到通行金鑰或一直解不開時才用：刪除${HERE} 上的全部資料，重新設定開啟鎖、重新同步。資料 repo 不受影響。`)) return;
     await wipeAll(); route();
   });
   lockScreen('OM Reader', null, '用 Face ID 解鎖', unlock, reset);
