@@ -161,7 +161,7 @@ async function lrec() {
   if (r) { try { o = JSON.parse(td.decode(await open_(r))); } catch (e) { o = {}; } }
   LREC = { progress: o.progress || {}, recent: o.recent || {}, bookmarks: o.bookmarks || {},
     practice_progress: o.practice_progress || {}, practice_durations: o.practice_durations || {},
-    favorites: o.favorites || {}, practice_log: o.practice_log || {}, practice_lists: o.practice_lists || {} };
+    favorites: o.favorites || {}, practice_log: o.practice_log || {}, practice_lists: o.practice_lists || {}, practice_rounds: o.practice_rounds || {} };
   return LREC;
 }
 let lrecTimer = null;

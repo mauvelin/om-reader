@@ -212,9 +212,49 @@ function practiceRow(r, href) {
         (r.tags || []).map((x) => h('span', { class: 'tag' }, x))) : null,
       r.summary ? h('span', { class: 'snip' }, r.summary) : null)));
 }
-// 清單：本人排的＋系列（有集數）＋課堂錄影（依日期）；「接續」開下一支沒開過的（開過＝有播放紀錄；「重新開始」只影響這支手機的顯示）
-function listResetAt(l) { return (pstore('om-practice-reset') || {})[l.key] || ''; }
-function listDone(l) { const r = listResetAt(l); return l.rows.map((x) => { const p = LREC.practice_progress[x.id]; return !!(p && p.at > r); }); }
+// 清單：本人排的＋系列（有集數）＋課堂錄影（依日期）。進度看練習紀錄（播到 80% 或按「練完了」、清單裡勾的），
+// 不看有沒有播過（2026-12-08 本人）。同一份清單可以練好幾輪：第 n 輪從 started 開始，之後的紀錄才算進這一輪；
+// 輪次存在紀錄檔的 practice_rounds，會同步到其他裝置。隔太久（ROUND_GAP_DAYS）沒練，多給一顆「重新一輪」。
+const ROUND_GAP_DAYS = 60;
+function listRound(l) { return LREC.practice_rounds[l.key] || { n: 1, started: '' }; }
+// 這一輪裡每一支最近一次練的時間（ISO；沒練＝''）
+function listDone(l) {
+  const r = listRound(l);
+  const from = r.started ? recTime(r.started) : -Infinity;
+  const ids = new Set(l.rows.map((x) => x.id));
+  const last = new Map();
+  for (const [k, v] of Object.entries(LREC.practice_log)) {
+    if (!v || v.deleted) continue;
+    const id = k.split('|')[0];
+    if (!ids.has(id)) continue;
+    const t = recTime(v.practiced_at);
+    if (t >= from && !(recTime(last.get(id)) >= t)) last.set(id, v.practiced_at);
+  }
+  return l.rows.map((x) => last.get(x.id) || '');
+}
+function listNewRound(l) {
+  const now = new Date().toISOString();
+  LREC.practice_rounds[l.key] = { n: listRound(l).n + 1, started: now, at: now };
+  lrecSave();
+}
+// 清單裡勾「練過」＝記一筆練習紀錄；取消＝刪掉這一輪裡這一支的紀錄
+function listTick(l, row, on) {
+  const r = listRound(l);
+  const from = r.started ? recTime(r.started) : -Infinity;
+  if (on) {
+    // 今天這一支已有一筆、但早於這一輪開始（今天才按「再練一輪」）：先讓位，新記的才算進這一輪
+    const today = LREC.practice_log[`${row.id}|${dayKey()}`];
+    if (today && !today.deleted && recTime(today.practiced_at) < from) delete LREC.practice_log[`${row.id}|${dayKey()}`];
+    practiceLog(row, row.duration_min, 'manual');
+    return;
+  }
+  const now = new Date().toISOString();
+  for (const [k, v] of Object.entries(LREC.practice_log)) {
+    if (v && !v.deleted && k.split('|')[0] === row.id && recTime(v.practiced_at) >= from) LREC.practice_log[k] = { deleted: true, at: now };
+  }
+  lrecSave();
+}
+const mdOf = (iso) => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()}`; };
 // 清單分頁：每次改動（新增、改名、刪除、調順序）後重新讀一次資料再畫；editing＝正在編輯順序的清單 uid
 function practiceListsPane() {
   const box = h('div', null);
@@ -239,26 +279,36 @@ function practiceLists(data, editing, repaint) {
     }
     if (l.kind === 'user' && editing === l.uid) { wrap.append(userListEditor(l, data, repaint)); continue; }
     const done = listDone(l);
+    const round = listRound(l);
     const next = done.findIndex((x) => !x);
     const unit = P_UNIT[l.kind] || '支';
     const total = l.rows.reduce((s, r) => s + (r.duration_min || 0), 0);
-    const nOpened = done.filter(Boolean).length;
+    const nDone = done.filter(Boolean).length;
+    const lastAt = done.reduce((m, x) => (x && x > m ? x : m), '');
+    const gapDays = lastAt ? Math.floor((Date.now() - new Date(lastAt).getTime()) / 86400000) : 0;
+    const stale = next >= 0 && nDone > 0 && gapDays > ROUND_GAP_DAYS;
     const label = (k) => (l.kind === 'user' ? `${k + 1}.` : `第 ${k + 1} ${unit}`);
     const strip = h('div', { class: 'p-strip', 'aria-hidden': 'true' });
     l.rows.forEach((r, k) => { const sp = h('span', { 'data-s': r.style || '', class: done[k] ? 'on' : null }); sp.style.flex = String(Math.max(1, r.duration_min || 1)); strip.append(sp); });
+    const fresh = () => { listNewRound(l); repaint(); };
     const action = next >= 0
-      ? h('a', { class: 'btn primary', href: listHref(l, next) }, svgIcon('play'), `${next ? '接續' : '開始'}${label(next)}`)
-      : h('button', { type: 'button', class: 'btn quiet', onclick: () => { const m = pstore('om-practice-reset') || {}; m[l.key] = new Date().toISOString(); pstore('om-practice-reset', m); repaint(); } }, '全部開過・重新開始');
+      ? h('a', { class: 'btn primary', href: listHref(l, next) }, svgIcon('play'), `${nDone ? '接續' : '開始'}第 ${next + 1} ${unit}`)
+      : h('button', { type: 'button', class: 'btn primary', onclick: fresh }, '再練一輪');
+    const progress = nDone || round.n > 1 ? `${round.n > 1 ? `第 ${round.n} 輪 ` : ''}練了 ${nDone}／${l.rows.length}` : '';
     wrap.append(h('li', { class: 'card p-list' },
       h('div', { class: 'p-lhead' }, h('div', null, h('h3', null, h('span', { class: 'tag' }, P_KIND[l.kind] || ''), ' ', l.name),
-        h('p', { class: 'muted' }, [l.teacher, `${l.rows.length} ${unit}`, total ? `共 ${total} 分` : '', nOpened ? `開過 ${nOpened}／${l.rows.length}` : ''].filter(Boolean).join('・'))),
-        h('div', { class: 'row' }, action, l.kind === 'user' ? userListTools(l, true, repaint) : null)),
+        h('p', { class: 'muted' }, [l.teacher, `${l.rows.length} ${unit}`, total ? `共 ${total} 分` : '', progress, stale ? `上次 ${gapDays} 天前` : ''].filter(Boolean).join('・'))),
+        h('div', { class: 'row' }, action, stale ? h('button', { type: 'button', class: 'btn quiet', onclick: fresh }, '重新一輪') : null,
+          l.kind === 'user' ? userListTools(l, true, repaint) : null)),
       strip,
       h('details', { open: l.rows.length <= 8 }, h('summary', null, `全部 ${l.rows.length} ${unit}`),
         h('ol', { class: 'p-entries' }, l.rows.map((r, k) => h('li', { class: (done[k] ? 'opened' : '') + (k === next ? ' next' : '') },
           h('a', { href: listHref(l, k) }, h('span', { class: 'eno' }, label(k)),
             h('span', { class: 'et' }, r.title, h('small', null, [r.style, r.level ? `Lv ${r.level}` : '', r.energy].filter(Boolean).join('・'))),
-            h('span', { class: 'em' }, r.duration_min != null ? `${r.duration_min} 分` : ''))))))));
+            h('span', { class: 'em' }, r.duration_min != null ? `${r.duration_min} 分` : '')),
+          h('button', { type: 'button', class: 'p-tick' + (done[k] ? ' on' : ''), 'aria-pressed': done[k] ? 'true' : 'false',
+            'aria-label': done[k] ? `${mdOf(done[k])} 練過，按一下取消` : '標成練過',
+            onclick: () => { listTick(l, r, !done[k]); repaint(); } }, done[k] ? mdOf(done[k]) : '')))))));
   }
   return h('div', null, top, data.lists.length ? wrap : h('p', { class: 'muted' }, '還沒有清單。'));
 }

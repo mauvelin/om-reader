@@ -633,7 +633,11 @@ li.choice .row { margin: 0; }
 .p-strip span { background: var(--c); }
 .p-strip span.on { opacity: .35; }
 .p-entries { padding-left: 0; list-style: none; margin: var(--sp-2) 0 0; }
-.p-entries li a { display: grid; grid-template-columns: auto 1fr auto; gap: var(--sp-2); padding: 8px 0; border-top: 1px solid var(--line); color: var(--fg); text-decoration: none; }
+.p-entries li { display: flex; align-items: center; gap: var(--sp-2); border-top: 1px solid var(--line); }
+.p-entries li a { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr auto; gap: var(--sp-2); padding: 8px 0; color: var(--fg); text-decoration: none; }
+/* 每一支右邊的「練過」勾：空框＝還沒練；練過顯示日期 */
+.p-tick { flex: none; min-width: 44px; height: 30px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: .85em; font-variant-numeric: tabular-nums; cursor: pointer; }
+.p-tick.on { border-color: transparent; background: var(--line); color: var(--fg); }
 .p-entries li.opened a { color: var(--muted); }
 .p-entries li.next a { font-weight: var(--fw-strong); }
 .p-entries .et small { display: block; color: var(--muted); font-weight: normal; }

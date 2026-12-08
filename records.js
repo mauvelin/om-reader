@@ -8,7 +8,7 @@
 // 寫入時機（契約 §2.4）：有變動時寫（進度最多每分鐘一次）、離開 App 時一次；開 App 與回到前景時讀全部的檔並合併。
 'use strict';
 
-const REC_SECTIONS = ['progress', 'recent', 'bookmarks', 'practice_progress', 'practice_durations', 'favorites', 'practice_log', 'practice_lists'];
+const REC_SECTIONS = ['progress', 'recent', 'bookmarks', 'practice_progress', 'practice_durations', 'favorites', 'practice_log', 'practice_lists', 'practice_rounds'];
 const REC_DELETABLE = new Set(['bookmarks', 'favorites', 'practice_log', 'practice_lists']);
 const REC_NAME_RE = /^[a-z0-9-]{1,32}\.json$/;
 const REC_DEVICE_RE = /^[a-z0-9-]{1,32}$/;
@@ -64,6 +64,8 @@ const REC_ENTRY = {
   // 自排練習清單（2026-11-27 起在 App 裡編輯；鍵＝建立清單的裝置產生的 uid）：整份清單一筆，at 最新的勝出
   practice_lists: (e) => recDeleted(e) || (recKeys(e, ['name', 'items', 'at']) && recStr(e.name) && [...e.name].length <= 100
     && Array.isArray(e.items) && e.items.length <= 1000 && e.items.every(recStr) && recT(e.at)),
+  // 練習清單的輪次（2026-12-08 起；鍵＝清單 key）：第 n 輪從 started 開始，這之後的練習紀錄才算進這一輪
+  practice_rounds: (e) => recKeys(e, ['n', 'started', 'at']) && Number.isInteger(e.n) && e.n >= 1 && recT(e.started) && recT(e.at),
 };
 const REC_LOG_KEY = /^[^|]+\|\d{4}-\d{2}-\d{2}$/;
 // 回傳 null＝合格；否則回傳不合格的原因（顯示在同步頁）
@@ -124,6 +126,7 @@ function recFix(s, e) {
   else if (s === 'favorites') o = { at: e.at };
   else if (s === 'practice_log') o = { practiced_at: e.practiced_at, minutes: e.minutes == null ? null : n0(e.minutes), source: e.source, at: e.at };
   else if (s === 'practice_lists') o = { name: [...String(e.name || '')].slice(0, 100).join(''), items: (Array.isArray(e.items) ? e.items : []).filter(recStr).slice(0, 1000), at: e.at };
+  else if (s === 'practice_rounds') o = { n: e.n, started: e.started, at: e.at };
   return o && REC_ENTRY[s](o) ? o : null;
 }
 function recLocal(device) {
