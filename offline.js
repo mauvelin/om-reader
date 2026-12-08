@@ -152,7 +152,7 @@ async function offConfirm(what, bytes, always) {
   const free = await offFree();
   if (free != null && bytes > free * 0.9) { alert(`${what}共 ${fmtSize(bytes)}，超過 iOS 允許這個 App 使用的上限。可以先刪掉一些離線影音（「同步」頁）。`); return false; }
   if (!always && bytes < OFF_CONFIRM_BYTES) return true;
-  return confirm(`${what}共 ${fmtSize(bytes)}。請先確認 ${DEV_KIND} 還有這麼多空間（設定 › 一般 › ${DEV_KIND} 儲存空間）；下載時請讓 App 留在前景（退到背景會暫停，回來再按「繼續下載」）。要下載嗎？`);
+  return confirm(`${what}共 ${fmtSize(bytes)}，要下載嗎？`);
 }
 
 /* ── 下載 ── */
