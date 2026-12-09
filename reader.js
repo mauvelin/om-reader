@@ -594,21 +594,62 @@ async function viewLane(arg) {
   else if (dated) docs.sort((a, b) => String(b.d || '').localeCompare(String(a.d || '')) || a.p.localeCompare(b.p));
   else docs.sort((a, b) => docTitle(a).localeCompare(docTitle(b), 'zh-Hant'));
   docs = pinned.concat(docs.filter((d) => !pinned.includes(d)));
+  // 概念頁、人物頁、論點卡：可換排序、可依領域分（本人 2026-12-09）。
+  // 引用的來源＝這頁連出去的 raw 與 self 筆記（不算其他 wiki 頁與附件）；被連到＝有幾頁連進來（不算領域地圖 MOC 與各區的 index）
+  const RICH = ['wiki/concepts', 'wiki/people', 'self/cards'].includes(lane);
+  const lk = RICH ? await links() : null;
+  const isSrc = (p) => p.startsWith('vault/') && !p.startsWith('vault/wiki/') && !p.startsWith('vault/attachments/');
+  const isBack = (p) => !/^vault\/wiki\/MOC\//.test(p) && basename(p) !== 'index.md';
+  const nSrc = (d) => (lk.out.get(d.p) || []).filter(isSrc).length;
+  const nBack = (d) => (lk.back.get(d.p) || []).filter(isBack).length;
+  // 人物頁的領域：連到他、或他連出去的概念頁屬於哪些領域（人物頁本身不歸領域）
+  const personAreas = new Map();
+  if (lane === 'wiki/people') for (const d of docs) {
+    const set = new Set();
+    for (const p of [...(lk.out.get(d.p) || []), ...(lk.back.get(d.p) || [])]) { const c = cat.byPath.get(p); if (c && c.l === 'wiki/concepts' && c.ar) set.add(c.ar); }
+    personAreas.set(d.p, [...set]);
+  }
+  const areasOf = (d) => (lane === 'wiki/people' ? personAreas.get(d.p) || [] : d.areas && d.areas.length ? d.areas : d.ar ? [d.ar] : []);
+  const SORTS = !RICH ? [] : [['', dated ? '新到舊' : '依名稱'], ...(dated ? [['old', '舊到新'], ['name', '依名稱']] : []),
+    ['src', '引用的來源多到少'], ['back', '被連到多到少'], ['mod', '最近更新'], ['len', '篇幅長到短']];
+  const sortKey = 'om-lane-sort:' + lane;
+  const store = (v) => { try { if (v === undefined) return localStorage.getItem(sortKey) || ''; if (v) localStorage.setItem(sortKey, v); else localStorage.removeItem(sortKey); } catch (e) { return ''; } return v; };
   const head = h('div', { class: 'doc-head' }, h('h1', null, laneName(lane)));
   const sub = h('p', { class: 'page-sub' });
   const list = h('ul', { class: 'list' });
   const more = h('button', { class: 'btn more', type: 'button' }, '再多 100 則');
   const filters = h('div', { class: 'filter-row' });
-  const state = { year: params.get('y'), written: lane === ui.journal_lane, area: null };
+  const state = { year: params.get('y'), written: lane === ui.journal_lane, area: null, sort: SORTS.some(([k]) => k === store()) ? store() : '', unrev: false, tm: false };
+  // 排序：缺值的排最後，同值照預設順序
+  const sorted = (xs) => {
+    const k = state.sort;
+    if (!k) return xs;
+    const val = k === 'old' ? (d) => d.d || null : k === 'name' ? (d) => docTitle(d) : k === 'src' ? nSrc : k === 'back' ? nBack : k === 'mod' ? (d) => d.m || null : (d) => d.n;
+    const asc = k === 'old' || k === 'name';
+    return xs.map((d, i) => [d, val(d), i]).sort((a, b) => {
+      if (a[1] == null || b[1] == null) return a[1] == null && b[1] == null ? a[2] - b[2] : a[1] == null ? 1 : -1;
+      const c = typeof a[1] === 'string' ? a[1].localeCompare(b[1], 'zh-Hant', { numeric: true }) : a[1] - b[1];
+      return (asc ? c : -c) || a[2] - b[2];
+    }).map((x) => x[0]);
+  };
+  const sortLabel = () => (SORTS.find(([k]) => k === state.sort) || [0, order ? '依領域地圖' : dated ? '新到舊' : '依名稱'])[1];
+  // 依目前的排序，在每列說明後面補上排序依據的數字
+  const why = (d) => (state.sort === 'src' ? `引用 ${nSrc(d)} 篇來源` : state.sort === 'back' ? `被 ${nBack(d)} 頁連到` : state.sort === 'mod' ? (d.m ? `${d.m} 更新` : '') : state.sort === 'len' ? `${Math.max(1, Math.round(d.n / 1000))} KB` : '');
   let pool = docs, shown = 0;
   const apply = () => {
-    pool = docs.filter((d) => (!state.year || String(d.d || '').startsWith(state.year))
-      && (!state.written || lane !== ui.journal_lane || d.w) && (!state.area || (d.areas || [d.ar]).includes(state.area)));
+    pool = sorted(docs.filter((d) => (!state.year || String(d.d || '').startsWith(state.year))
+      && (!state.written || lane !== ui.journal_lane || d.w) && (!state.area || (state.area === '-' ? !areasOf(d).length : areasOf(d).includes(state.area)))
+      && (!state.unrev || d.unrev) && (!state.tm || d.tm)));
     list.replaceChildren(); shown = 0; add();
-    sub.textContent = `${laneLabel(lane) ? laneLabel(lane) + '・' : ''}${pool.length.toLocaleString()} 則・${order ? '依領域地圖' : dated ? '新到舊' : '依名稱'}`;
+    sub.textContent = `${laneLabel(lane) ? laneLabel(lane) + '・' : ''}${pool.length.toLocaleString()} 則${SORTS.length ? '' : '・' + sortLabel()}`;
   };
   const add = () => {
-    for (const d of pool.slice(shown, shown + 100)) list.append(itemLink(d));
+    for (const d of pool.slice(shown, shown + 100)) {
+      const li = itemLink(d);
+      const w = why(d), m = li.querySelector('.m');
+      if (w && m) m.textContent = m.textContent ? `${m.textContent}・${w}` : w;
+      list.append(li);
+    }
     shown = Math.min(pool.length, shown + 100);
     more.hidden = shown >= pool.length;
     if (!pool.length) list.append(h('li', { class: 'empty' }, '沒有符合的項目'));
@@ -621,16 +662,30 @@ async function viewLane(arg) {
     const yc = [chip('全部年份', !state.year, () => { state.year = null; }), ...years.map((y) => chip(y, state.year === y, () => { state.year = y; }))];
     yc.forEach((b) => { b.dataset.g = 'y'; });
     filters.append(w, ...yc);
-  } else if (docs.some((d) => d.areas && d.areas.length)) {   // 論點卡：依 16 領域（卡片自己的 areas）
+  } else if (RICH || docs.some((d) => d.areas && d.areas.length)) {   // 依領域：論點卡用卡片自己的 areas；概念頁用連到它的領域地圖；人物頁用相關的概念頁
     const counts = new Map();
-    docs.forEach((d) => (d.areas || []).forEach((a) => counts.set(a, (counts.get(a) || 0) + 1)));
+    let none = 0;
+    docs.forEach((d) => { const as = areasOf(d); if (!as.length) none++; as.forEach((a) => counts.set(a, (counts.get(a) || 0) + 1)); });
     const ac = [chip(`全部 ${docs.length}`, true, () => { state.area = null; }),
-      ...[...counts].sort((a, b) => b[1] - a[1]).map(([a, n]) => areaColor(chip(`${a} ${n}`, false, () => { state.area = a; }), null, a))];
+      ...[...counts].sort((a, b) => b[1] - a[1]).map(([a, n]) => areaColor(chip(`${a} ${n}`, false, () => { state.area = a; }), null, a)),
+      ...(none && counts.size ? [chip(`沒有領域 ${none}`, false, () => { state.area = '-'; })] : [])];
     ac.forEach((b) => { b.dataset.g = 'a'; if (b.classList.contains('has-area')) b.prepend(h('span', { class: 'dot' })); });
+    // 開關：論點卡「只看未審」；人物頁「只看有思考模型」（資料包有標才出現）
+    const toggle = (label, key) => h('button', { type: 'button', class: 'filter', 'aria-pressed': 'false', onclick: (e) => { state[key] = !state[key]; e.currentTarget.setAttribute('aria-pressed', String(state[key])); apply(); } }, label);
+    const nUnrev = docs.filter((d) => d.unrev).length, nTm = docs.filter((d) => d.tm).length;
+    if (lane === 'self/cards' && nUnrev) filters.append(toggle(`只看未審 ${nUnrev}`, 'unrev'));
+    if (lane === 'wiki/people' && nTm) filters.append(toggle(`有思考模型 ${nTm}`, 'tm'));
     filters.append(...ac);
   }
+  let sortBox = null;
+  if (SORTS.length) {   // 排序：系統下拉選單（同練習頁），選過的記在這支手機
+    const sel = h('select', { class: 'btn jump p-sort' + (state.sort ? ' on' : ''), 'aria-label': '排序' }, SORTS.map(([k, label]) => h('option', { value: k }, label)));
+    sel.value = state.sort;
+    sel.addEventListener('change', () => { state.sort = store(sel.value); sel.classList.toggle('on', !!state.sort); apply(); });
+    sortBox = h('div', { class: 'p-count' }, sub, sel);
+  }
   const auxBox = aux.length ? h('details', { class: 'aux' }, h('summary', null, `總覽與附檔（${aux.length}）`), listOf(aux.map((d) => itemLink(d)))) : null;
-  setView(head, filters.childElementCount ? filters : null, sub, list, more, auxBox);
+  setView(head, filters.childElementCount ? filters : null, sortBox || sub, list, more, auxBox);
   apply();
 }
 // 學習筆記：照既有的課程索引（_courses.json）分課程，課程內照講次
