@@ -368,7 +368,9 @@ async function viewHome() {
     if (missing > 0) kids.push(h('p', { class: 'note' }, `${DEV_KIND} 上少了 ${missing} 個檔（可能被系統清掉了）。到「同步」按「檢查更新」就會補回來。`));
   }
   // 繼續看
-  const hist = (await getHistory()).map((x) => cat.byPath.get(x.p)).filter(Boolean).slice(0, 3);
+  // 已經在「常用文件」的頁不重複列（本人 2026-12-09）
+  const pinnedHome = new Set((ui.home_docs || []).map((x) => x.p));
+  const hist = (await getHistory()).map((x) => cat.byPath.get(x.p)).filter((d) => d && !pinnedHome.has(d.p)).slice(0, 3);
   if (hist.length) kids.push(secTitle('繼續看', '#/history', '全部看過'), listOf(hist.map((d) => itemLink(d, null, { resume: true }))));
   if (typeof continueSection === 'function') kids.push(...await continueSection().catch(() => []));
   if (typeof videosHomeSection === 'function') kids.push(...await videosHomeSection().catch(() => []));   // 最近的影片（videos.js）
