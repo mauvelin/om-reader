@@ -372,6 +372,10 @@ async function viewHome() {
   if (hist.length) kids.push(secTitle('繼續看', '#/history', '全部看過'), listOf(hist.map((d) => itemLink(d, null, { resume: true }))));
   if (typeof continueSection === 'function') kids.push(...await continueSection().catch(() => []));
   if (typeof videosHomeSection === 'function') kids.push(...await videosHomeSection().catch(() => []));   // 最近的影片（videos.js）
+  // 常用文件：資料包 ui.home_docs 指定的 HTML 文件（操作台、設計手冊；本人 2026-12-09）
+  const hdocs = (ui.home_docs || []).map((x) => [x, cat.byPath.get(x.p)]).filter(([, d]) => d);
+  if (hdocs.length) kids.push(secTitle('常用文件'), h('div', { class: 'grid' }, hdocs.map(([x, d]) =>
+    h('a', { class: 'tile', href: pageHref(d.p) }, h('span', { class: 't' }, x.t || docTitle(d)), x.m ? h('span', { class: 'm' }, x.m) : null))));
   // 領域地圖：讀 catalog.ui.home_map 指定的頁面裡「### 名稱 → [[頁面]] 說明」的行
   const idx = ui.home_map ? cat.byPath.get(ui.home_map) : null;
   if (idx) {
@@ -693,12 +697,15 @@ async function viewPage(path, q) {
       else if (ext === 'html' || ext === 'htm') {
         const online = cat.ui && cat.ui.html_online && cat.ui.html_online[d.p];
         if (online) actions.append(h('a', { class: 'btn', href: online, target: '_blank', rel: 'noopener noreferrer' }, svgIcon('external'), '開線上版'));
-        const frame = await htmlFrame(b);
+        const frame = await htmlFrame(b, d.p);
+        frame.classList.add('fill');   // 填滿標題下方到分頁列之間：只在框裡捲，不必內外兩層捲（本人 2026-12-09）
         const ttl = ((await b.text()).match(/<title[^>]*>([^<]{1,120})<\/title>/i) || [])[1];
         if (ttl) title.textContent = ttl.trim();
+        title.classList.add('long'); actions.classList.add('tight');   // 頁面自己有大標題：App 這邊縮小、按鈕列貼近，把高度留給框
         actions.append(h('button', { type: 'button', class: 'btn', onclick: () => { frame.classList.add('full'); closeFull.hidden = false; } }, '全螢幕'));
         const closeFull = h('button', { type: 'button', class: 'btn full-close', hidden: true, onclick: () => { frame.classList.remove('full'); closeFull.hidden = true; } }, '關閉全螢幕');
-        body.append(frame, closeFull, h('p', { class: 'muted' }, 'HTML 頁在隔離框架中執行，讀不到 App 的資料，也不會連到外部網站（地圖圖磚這類線上資源不顯示）。'));
+        body.append(frame, closeFull, h('p', { class: 'muted' }, 'HTML 頁在隔離框架中執行，讀不到 App 的資料，也不會連到外部網站（地圖圖磚這類線上資源不顯示）。頁裡連到 repo 其他檔案的連結，會在 App 裡打開那一頁。'));
+        fitFrame(frame);
       }
       else {
         const reader = h('div', { class: 'pdf-view' });
@@ -980,11 +987,44 @@ function csvTable(text, sep) {
   return h('div', null, h('div', { class: 'row' }, note, rest.length > 1 ? toggle : null), wrap);
 }
 // HTML 檔：sandbox（不給 allow-same-origin）＝不透明來源，讀不到 App 的 IndexedDB 與 token
-async function htmlFrame(blob) {
+// 明暗跟著 App 選的走（頁面若認 om-docs:theme 就會套用；跟隨系統時不給）；clipboard-write 讓頁裡的「複製」按鈕能用
+async function htmlFrame(blob, path) {
   const html = await blob.text();
-  const frame = h('iframe', { class: 'htmlview', sandbox: 'allow-scripts allow-popups', src: 'viewer.html', title: 'HTML 檢視' });
-  frame.addEventListener('load', () => frame.contentWindow.postMessage({ type: 'om-html', html }, '*'), { once: true });
+  const frame = h('iframe', { class: 'htmlview', sandbox: 'allow-scripts allow-popups', allow: 'clipboard-write', src: 'viewer.html', title: 'HTML 檢視' });
+  frame.dataset.path = path || '';
+  const theme = document.documentElement.getAttribute('data-theme') || '';
+  frame.addEventListener('load', () => frame.contentWindow.postMessage({ type: 'om-html', html, theme }, '*'), { once: true });
   return frame;
+}
+// 框的高度＝從框頂到分頁列上緣：一打開就填滿，捲動只發生在框裡；轉向或視窗變大小時重算
+function fitFrame(frame) {
+  const fit = () => {
+    if (!frame.isConnected) { window.removeEventListener('resize', fit); return; }
+    const tabs = document.querySelector('.tabs');
+    const bottom = tabs ? tabs.getBoundingClientRect().top : window.innerHeight;
+    const top = frame.getBoundingClientRect().top + window.scrollY;
+    frame.style.height = Math.max(360, Math.round(bottom - top - 8)) + 'px';
+  };
+  window.addEventListener('resize', fit);
+  requestAnimationFrame(() => requestAnimationFrame(fit));
+}
+// 框裡的連結（viewer.js 攔下來轉給這裡）：外部網址開新視窗；repo 內的相對路徑在 App 裡打開那一頁或那個區塊
+window.addEventListener('message', (ev) => {
+  const m = ev.data || {};
+  if (m.type !== 'om-link' || typeof m.href !== 'string') return;
+  const frame = [...document.querySelectorAll('iframe.htmlview')].find((f) => f.contentWindow === ev.source);
+  if (frame) htmlLink(m.href, frame.dataset.path || '');
+});
+function htmlLink(href, from) {
+  if (/^https?:\/\//i.test(href)) { window.open(href, '_blank', 'noopener,noreferrer'); return; }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return;   // mailto: 之類：不處理
+  let p;
+  try { p = decodeURIComponent(new URL(href, 'https://repo.invalid/' + from).pathname.slice(1)); } catch (e) { return; }
+  const d = CAT && CAT.byPath.get(p);
+  if (d) { location.hash = pageHref(d.p); return; }
+  const dir = p.replace(/\/$/, '');
+  if (CAT && CAT.docs.some((x) => x.l === dir)) { location.hash = '#/l/' + enc(dir); return; }
+  alert(`這個連結指向手機上沒有的檔案：\n${p || href}\n（在 OM repo 以外，或沒有進 git）`);
 }
 
 // 全站搜尋也找課程（課名）與練習（標題、風格、老師、系列、摘要、標籤；練習目錄的同一套欄位）：

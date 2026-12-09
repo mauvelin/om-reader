@@ -8,9 +8,20 @@
   window.addEventListener('message', function (ev) {
     if (ev.source !== window.parent || !ev.data || ev.data.type !== 'om-html') return;
     let html = String(ev.data.html);
+    // 明暗：App 選了淺色或深色就預先寫進頁面讀的設定（om-docs:theme）；連結：不是頁內 # 的一律交給 App 處理
+    // （這個框沒有 allow-same-origin，自己開不了 repo 裡的其他檔，外部網址也不該在框裡打開）
+    const T = ev.data.theme === 'light' || ev.data.theme === 'dark' ? ev.data.theme : '';
+    const LINKS = '<script>(function(){' + (T ? 'try{localStorage.setItem("om-docs:theme","' + T + '")}catch(e){}' : '')
+      + 'document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;if(!a)return;'
+      + 'var h=a.getAttribute("href");if(!h||/^javascript:/i.test(h))return;'
+      // 頁內 #：瀏覽器預設的跳轉會連 App 外層一起捲，改成只捲框裡（扣掉頁面設的 scroll-margin-top）
+      + 'if(h.charAt(0)==="#"){var id=h.slice(1);try{id=decodeURIComponent(id)}catch(x){}'
+      + 'var el=id?(document.getElementById(id)||document.getElementsByName(id)[0]):null;if(id&&!el)return;e.preventDefault();'
+      + 'var m=el?parseFloat(getComputedStyle(el).scrollMarginTop)||0:0;window.scrollTo(0,el?el.getBoundingClientRect().top+window.scrollY-m:0);return;}'
+      + 'e.preventDefault();parent.postMessage({type:"om-link",href:h},"*");},true);})();<\/script>';
     // shim 插在 <head> 最前面，讓頁面自己的腳本執行前就生效
-    if (/<head[^>]*>/i.test(html)) html = html.replace(/<head[^>]*>/i, (m) => m + SHIM);
-    else html = SHIM + html;
+    if (/<head[^>]*>/i.test(html)) html = html.replace(/<head[^>]*>/i, (m) => m + SHIM + LINKS);
+    else html = SHIM + LINKS + html;
     document.open();
     document.write(html);
     document.close();
