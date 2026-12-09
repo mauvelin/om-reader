@@ -300,9 +300,27 @@ document.querySelectorAll('.tabs a').forEach((a) => a.addEventListener('click', 
 }));
 $('#back').addEventListener('click', () => { navDepth = Math.max(0, navDepth - 2); history.back(); });
 // 回到頂端：捲過一個半畫面才出現
-const toTop = h('button', { type: 'button', class: 'btn to-top', 'aria-label': '回到頂端', hidden: true, onclick: () => window.scrollTo(0, 0) }, svgIcon('up'));
+// HTML 文件在框裡捲、外層不動：框會回報自己捲到哪（viewer.js），捲過一個半框高同樣出現，按下去叫框捲回頂端（本人 2026-12-09）
+let frameScroll = null;   // { win, y, vh }：最後一次回報的框
+const scrolledFrame = () => {
+  if (!frameScroll) return null;
+  const f = [...document.querySelectorAll('iframe.htmlview')].find((x) => x.contentWindow === frameScroll.win);
+  return f && frameScroll.y >= frameScroll.vh * 1.5 ? f : null;
+};
+const showTop = () => { toTop.hidden = document.body.classList.contains('locked') || (window.scrollY < window.innerHeight * 1.5 && !scrolledFrame()); };
+const toTop = h('button', { type: 'button', class: 'btn to-top', 'aria-label': '回到頂端', hidden: true, onclick: () => {
+  const f = scrolledFrame();
+  if (f) f.contentWindow.postMessage({ type: 'om-top' }, '*'); else window.scrollTo(0, 0);
+} }, svgIcon('up'));
 document.body.append(toTop);
-window.addEventListener('scroll', () => { toTop.hidden = document.body.classList.contains('locked') || window.scrollY < window.innerHeight * 1.5; }, { passive: true });
+window.addEventListener('scroll', showTop, { passive: true });
+window.addEventListener('hashchange', () => setTimeout(showTop, 0));
+window.addEventListener('message', (ev) => {
+  const m = ev.data || {};
+  if (m.type !== 'om-scroll') return;
+  frameScroll = { win: ev.source, y: +m.y || 0, vh: +m.vh || 1 };
+  showTop();
+});
 // 明暗：跟隨系統 → 淺色 → 深色（選擇只存在這台裝置）
 const THEMES = [['auto', '跟隨系統'], ['light', '淺色'], ['dark', '深色']];
 function applyTheme(t) {

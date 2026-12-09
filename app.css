@@ -322,6 +322,7 @@ ol.lessons { list-style: none; }
 .md img { cursor: zoom-in; }
 iframe.htmlview.full { position: fixed; inset: 0; width: 100vw; height: 100dvh !important; margin: 0; z-index: 40; border: 0; }
 /* 放右下角：HTML 頁自己的按鈕多在頂列右側（設計手冊的「導覽」），放右上會蓋住（本人 2026-12-09） */
+body:has(iframe.htmlview.full) .to-top { z-index: 42; }   /* 全螢幕的框在 40 層：回到頂端要在它上面，位置不變（在「關閉全螢幕」上方） */
 .full-close { position: fixed; z-index: 41; right: var(--sp-3); bottom: calc(var(--sp-3) + env(safe-area-inset-bottom)); box-shadow: 0 2px 10px rgba(0, 0, 0, .25); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .md img { filter: brightness(.88); } }
 :root[data-theme="dark"] .md img { filter: brightness(.88); }

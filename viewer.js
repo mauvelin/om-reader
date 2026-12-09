@@ -18,7 +18,12 @@
       + 'if(h.charAt(0)==="#"){var id=h.slice(1);try{id=decodeURIComponent(id)}catch(x){}'
       + 'var el=id?(document.getElementById(id)||document.getElementsByName(id)[0]):null;if(id&&!el)return;e.preventDefault();'
       + 'var m=el?parseFloat(getComputedStyle(el).scrollMarginTop)||0:0;window.scrollTo(0,el?el.getBoundingClientRect().top+window.scrollY-m:0);return;}'
-      + 'e.preventDefault();parent.postMessage({type:"om-link",href:h},"*");},true);})();<\/script>';
+      + 'e.preventDefault();parent.postMessage({type:"om-link",href:h},"*");},true);'
+      // 回到頂端：框裡捲到哪回報給 App（每個畫格至多一次），App 的「回到頂端」按下去時叫這裡捲回最上面
+      + 'var pend=0;function rep(){pend=0;parent.postMessage({type:"om-scroll",y:window.scrollY,vh:window.innerHeight},"*")}'
+      + 'window.addEventListener("scroll",function(){if(!pend){pend=1;requestAnimationFrame(rep)}},{passive:true});'
+      + 'window.addEventListener("message",function(e){if(e.source===parent&&e.data&&e.data.type==="om-top")window.scrollTo(0,0)});'
+      + '})();<\/script>';
     // shim 插在 <head> 最前面，讓頁面自己的腳本執行前就生效
     if (/<head[^>]*>/i.test(html)) html = html.replace(/<head[^>]*>/i, (m) => m + SHIM + LINKS);
     else html = SHIM + LINKS + html;
