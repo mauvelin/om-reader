@@ -344,12 +344,30 @@ async function viewVideo(id, qs) {
       if (mine()) quietOn();
       const el = playerEl();
       if (el) el.play().catch(() => {});
+      paintPlay();
     } catch (err) { status.textContent = err.status === 404 ? '雲端硬碟上找不到這支影片（可能被移除）。' : '播放失敗：' + (err.message || err); }
   };
-  // 版面同練習影片頁：說明一行、播放畫面、一排圖示鈕（播放｜看過｜離線｜原貼文｜Notion）、播完提示、上一支／下一支
+  // 版面同練習影片頁：說明一行、播放畫面、一排圖示鈕（上一支｜播放／暫停｜下一支｜看過｜離線｜原貼文｜Notion）、
+  // 自動播下一支的勾選項、上一支／下一支（只換頁）
   const p0 = pos[x.id];
   const resumeAt = p0 && startT() > 5 ? clockShort(p0.t_s) : '';
-  const playBtn = h('button', { type: 'button', class: 'btn primary p-play', onclick: start, 'aria-label': resumeAt ? `從 ${resumeAt} 播放` : '播放', title: '播放' }, svgIcon('play'), resumeAt || null);
+  // 播放鈕一直都在：還沒播＝播放（有看到一半的就帶時間）；這一支在播＝暫停；暫停中＝繼續播。
+  // 開播時系統的控制鈕是關的，暫停要靠這一顆
+  const playBtn = h('button', { type: 'button', class: 'btn primary p-play' });
+  const paintPlay = () => {
+    const el = mine() ? playerEl() : null;
+    const playing = !!(el && !el.paused && !el.ended);
+    const label = playing ? '暫停' : !el && resumeAt ? `從 ${resumeAt} 播放` : '播放';
+    playBtn.replaceChildren(svgIcon(playing ? 'pause' : 'play'), !el && resumeAt ? resumeAt : '');
+    playBtn.setAttribute('aria-label', label); playBtn.title = label;
+  };
+  playBtn.addEventListener('click', () => {
+    const el = mine() ? playerEl() : null;
+    if (!el) start();
+    else if (el.paused || el.ended) el.play().catch(() => {});
+    else el.pause();
+  });
+  paintPlay();
   const icBtn = (icon, label, extra) => h('button', { type: 'button', class: 'btn quiet p-ic', 'aria-label': label, title: label, ...extra }, svgIcon(icon));
   // 看過沒有：手動勾；播完會自己變成看過
   const sub = h('p', { class: 'page-sub' });
@@ -366,22 +384,30 @@ async function viewVideo(id, qs) {
   const ext = (href, label, kids) => h('a', { class: 'btn quiet p-ic', href, target: '_blank', rel: 'noopener noreferrer', 'aria-label': label, title: label }, kids);
   const postBtn = m.url ? ext(m.url, '開原貼文', svgIcon('external')) : null;
   const notionBtn = m.notion_page ? ext(notionUrl(String(m.notion_page).replace(/-/g, '')), '在 Notion 開啟', h('span', { class: 'v-notion' }, 'N')) : null;
-  // 播完：提示下一支，不自動播（同練習與課程）；按下去直接播下一支。
+  // 自動播下一支：勾了的話，這一支播完就接著播下一支（同一個播放器直接換片）。勾不勾記在這支手機、所有影片共用。
   // 最下面的左右箭頭只換頁、不播（同課程與練習；要連續看用控制列的上一支／下一支）
-  const endNote = h('div', { class: 'note end-note', hidden: true }, '這一支播完了。',
-    nextX ? h('button', { type: 'button', class: 'btn primary', onclick: () => go(nextX) }, '下一支') : h('span', null, '清單播完了。'));
+  const AUTO_KEY = 'om-video-autonext';
+  const autoBox = h('input', { type: 'checkbox', id: 'v-autonext' });
+  try { autoBox.checked = localStorage.getItem(AUTO_KEY) === '1'; } catch (e) { /* 略過 */ }
+  autoBox.addEventListener('change', () => { try { localStorage.setItem(AUTO_KEY, autoBox.checked ? '1' : '0'); } catch (e) { /* 略過 */ } });
+  const autoRow = ids.length > 1 ? h('div', { class: 'lesson-ctl v-auto' }, h('label', { class: 'check follow', for: 'v-autonext' }, autoBox, '自動播下一支')) : null;
   const skipBtn = (y, icon, label) => icBtn(icon, label, y ? { title: `${label}：${videoTitle(y)}`, onclick: () => go(y) } : { disabled: true });
   const prevBtn = skipBtn(prevX, 'prev', '上一支');
   const nextBtn = skipBtn(nextX, 'next', '下一支');
   const hookEnd = () => {
     if (!PLAYER) return;
-    PLAYER.onVideoEnd = () => { if (endNote.isConnected) { endNote.hidden = false; paintSeen(); } };
-    PLAYER.onVideoPlay = () => { endNote.hidden = true; };
-    if (PLAYER.endHooked) return;   // 同一個播放器只掛一次；換了頁面只換上面兩個函式
+    PLAYER.onVideoEnd = () => {
+      if (!slot.isConnected) return;   // 已經離開這一頁（在底部小播放器播完）：不接下一支
+      paintSeen(); paintPlay();
+      if (autoBox.checked && nextX) go(nextX);
+    };
+    PLAYER.onVideoPlay = PLAYER.onVideoPause = () => { if (slot.isConnected) paintPlay(); };
+    if (PLAYER.endHooked) return;   // 同一個播放器只掛一次；換了頁面只換上面的函式
     PLAYER.endHooked = true;
     for (const el of [PLAYER.v, PLAYER.a]) {
       el.addEventListener('ended', () => { if (PLAYER && PLAYER.onVideoEnd) PLAYER.onVideoEnd(); });
       el.addEventListener('play', () => { if (PLAYER && PLAYER.onVideoPlay) PLAYER.onVideoPlay(); });
+      el.addEventListener('pause', () => { if (PLAYER && PLAYER.onVideoPause) PLAYER.onVideoPause(); });
     }
   };
   const nav = ids.length > 1 && at >= 0 ? h('div', { class: 'doc-nav' },
@@ -393,8 +419,9 @@ async function viewVideo(id, qs) {
   setView(h('div', { class: 'doc-head' }, h('nav', { class: 'crumb' }, h('a', { href: listHref }, '影片')), h('h1', { class: videoTitle(x).length > 28 ? 'long' : null }, videoTitle(x))),
     sub,
     h('section', { class: 'lesson-media' }, slot, status,
-      h('div', { class: 'row p-ctl' }, prevBtn, mine() ? null : playBtn, nextBtn, seenBtn, s.enabled || offE ? offButton(offSpec, null, { icons: true }) : null, postBtn, notionBtn)),
-    endNote, nav);
+      h('div', { class: 'row p-ctl' }, prevBtn, playBtn, nextBtn, seenBtn, s.enabled || offE ? offButton(offSpec, null, { icons: true }) : null, postBtn, notionBtn),
+      autoRow),
+    nav);
   PLAYER_SLOT = { name: x.id, el: slot };
   sig.addEventListener('abort', () => {
     if (PLAYER_SLOT && PLAYER_SLOT.el === slot) PLAYER_SLOT = null;
@@ -402,7 +429,7 @@ async function viewVideo(id, qs) {
     setTimeout(() => { if (PLAYER && !PLAYER.adopted) { PLAYER.quiet = false; PLAYER.v.controls = true; } }, 1000);
   });
   slot.addEventListener('click', () => { if (PLAYER && PLAYER.quiet && mine()) { PLAYER.quiet = false; PLAYER.v.controls = true; } });
-  if (mine()) { playerAdopt(slot); PLAYER.v.controls = !PLAYER.quiet; hookEnd(); }
+  if (mine()) { playerAdopt(slot); PLAYER.v.controls = !PLAYER.quiet; hookEnd(); paintPlay(); }
   else if (autoplay && (offE || (s.enabled && gHasToken()))) start();   // 從「下一支」進來：直接開始播（同練習清單接下一支）
 }
 // 首頁一段「最近的影片」（手機上存的清單，前 3 支）
