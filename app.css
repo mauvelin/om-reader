@@ -453,8 +453,11 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 /* 練習播放頁：播放鈕以外都是圖示 */
 /* 整排放一行，「在雲端硬碟開啟」不要掉到第二行——播放鈕只留圖示（接續時加時間）、圖示鈕收窄一點 */
 .p-ctl { align-items: center; gap: 2px; flex-wrap: nowrap; }
-.p-ctl .btn.p-play { flex: none; min-height: 42px; padding: 0 12px; gap: 6px; font-variant-numeric: tabular-nums; }
-.p-ctl .btn.p-play .i { width: 20px; height: 20px; }
+/* 播放／暫停鈕跟旁邊的圖示鈕同一種樣子（不用強調色）；還沒播時圖示後面帶接續的時間 */
+.p-ctl .btn.p-play { flex: none; min-width: 36px; min-height: 42px; padding: 0 5px; gap: 4px; font-variant-numeric: tabular-nums; }
+.p-ctl .btn.p-play .i { width: 24px; height: 24px; }
+.lesson-ctl .btn.play-tg { gap: 4px; padding: 0 6px; min-width: 0; font-variant-numeric: tabular-nums; }
+.lesson-ctl .btn.play-tg .i { width: 24px; height: 24px; }
 .p-ctl .p-ic, .p-ctl .off-icon { flex: none; min-width: 36px; min-height: 42px; padding: 0 5px; }
 .p-ctl .p-ic .i, .p-ctl .off-icon .i { width: 24px; height: 24px; }
 .p-ctl .p-ic.on { color: var(--ink-moss); }

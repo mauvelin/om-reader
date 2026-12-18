@@ -353,7 +353,7 @@ async function viewVideo(id, qs) {
   const resumeAt = p0 && startT() > 5 ? clockShort(p0.t_s) : '';
   // 播放鈕一直都在：還沒播＝播放（有看到一半的就帶時間）；這一支在播＝暫停；暫停中＝繼續播。
   // 開播時系統的控制鈕是關的，暫停要靠這一顆
-  const playBtn = h('button', { type: 'button', class: 'btn primary p-play' });
+  const playBtn = h('button', { type: 'button', class: 'btn quiet p-play' });
   const paintPlay = () => {
     const el = mine() ? playerEl() : null;
     const playing = !!(el && !el.paused && !el.ended);

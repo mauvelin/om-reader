@@ -455,7 +455,7 @@ async function viewPracticeItem(id, qs) {
   // 拿掉「從」；沒有接續點時只留圖示（不寫「播放」），控制列才放得下一行
   const resumeAt = prog && prog.t_s > 5 && (!prog.duration_s || prog.t_s < prog.duration_s * 0.95) ? clockShort(prog.t_s) : '';
   // 播放鈕一直都在：還沒播＝播放（帶接續的時間）；這一支在播＝暫停；暫停中＝繼續播
-  const playBtn = h('button', { type: 'button', class: 'btn primary p-play' });
+  const playBtn = h('button', { type: 'button', class: 'btn quiet p-play' });
   const paintPlay = () => {
     const el = mine() ? playerEl() : null;
     const playing = !!(el && !el.paused && !el.ended);
