@@ -366,7 +366,8 @@ async function viewVideo(id, qs) {
   const ext = (href, label, kids) => h('a', { class: 'btn quiet p-ic', href, target: '_blank', rel: 'noopener noreferrer', 'aria-label': label, title: label }, kids);
   const postBtn = m.url ? ext(m.url, '開原貼文', svgIcon('external')) : null;
   const notionBtn = m.notion_page ? ext(notionUrl(String(m.notion_page).replace(/-/g, '')), '在 Notion 開啟', h('span', { class: 'v-notion' }, 'N')) : null;
-  // 播完：提示下一支，不自動播（同練習與課程）；按下去直接播下一支
+  // 播完：提示下一支，不自動播（同練習與課程）；按下去直接播下一支。
+  // 最下面的左右箭頭只換頁、不播（同課程與練習；要連續看用控制列的上一支／下一支）
   const endNote = h('div', { class: 'note end-note', hidden: true }, '這一支播完了。',
     nextX ? h('button', { type: 'button', class: 'btn primary', onclick: () => go(nextX) }, '下一支') : h('span', null, '清單播完了。'));
   const skipBtn = (y, icon, label) => icBtn(icon, label, y ? { title: `${label}：${videoTitle(y)}`, onclick: () => go(y) } : { disabled: true });
@@ -384,9 +385,9 @@ async function viewVideo(id, qs) {
     }
   };
   const nav = ids.length > 1 && at >= 0 ? h('div', { class: 'doc-nav' },
-    prevX ? h('a', { class: 'btn p-navic', href: vHref(prevX), 'aria-label': '上一支', title: `上一支：${videoTitle(prevX)}`, onclick: (e) => { e.preventDefault(); go(prevX); } }, svgIcon('back')) : h('span'),
+    prevX ? h('a', { class: 'btn p-navic', href: vHref(prevX), 'aria-label': '上一支', title: `上一支：${videoTitle(prevX)}` }, svgIcon('back')) : h('span'),
     h('a', { class: 'btn quiet', href: listHref }, `影片（${at + 1}／${ids.length}）`),
-    nextX ? h('a', { class: 'btn p-navic', href: vHref(nextX), 'aria-label': '下一支', title: `下一支：${videoTitle(nextX)}`, onclick: (e) => { e.preventDefault(); go(nextX); } }, svgIcon('chev')) : h('span')) : null;
+    nextX ? h('a', { class: 'btn p-navic', href: vHref(nextX), 'aria-label': '下一支', title: `下一支：${videoTitle(nextX)}` }, svgIcon('chev')) : h('span')) : null;
   const offE = await offDone(offSpec.key);
   const sig = viewAbort.signal;
   setView(h('div', { class: 'doc-head' }, h('nav', { class: 'crumb' }, h('a', { href: listHref }, '影片')), h('h1', { class: videoTitle(x).length > 28 ? 'long' : null }, videoTitle(x))),
