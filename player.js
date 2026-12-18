@@ -56,11 +56,10 @@ async function playerOpen(file, { t = 0, mode, resumed = false, meta = null } = 
   const ic = (tag, icon, label, extra) => h(tag, { class: 'btn quiet dock-ic', 'aria-label': label, title: label, ...extra }, svgIcon(icon));
   const modeBtn = ic('button', 'audio', '聲音模式（可在背景播）', { type: 'button' });
   const back = meta && meta.kind === 'practice' ? '回到這一支' : meta && meta.kind === 'video' ? '回到這支影片' : '回到這一講';
-  const head = h('div', { class: 'dock-head' },
-    backHref ? h('a', { class: 'dock-title', href: backHref }, title) : h('span', { class: 'dock-title' }, title),
-    backHref ? ic('a', 'return', back, { href: backHref }) : null,
-    modeBtn,
-    ic('a', 'external', '在雲端硬碟開啟', { href: driveViewUrl(file.id), target: '_blank', rel: 'noopener noreferrer' }),
+  const titleEl = backHref ? h('a', { class: 'dock-title', href: backHref }, title) : h('span', { class: 'dock-title' }, title);
+  const backEl = backHref ? ic('a', 'return', back, { href: backHref }) : null;
+  const driveEl = ic('a', 'external', '在雲端硬碟開啟', { href: driveViewUrl(file.id), target: '_blank', rel: 'noopener noreferrer' });
+  const head = h('div', { class: 'dock-head' }, titleEl, backEl, modeBtn, driveEl,
     ic('button', 'close', '關閉播放器', { type: 'button', onclick: playerClose }));
   modeBtn.hidden = true;   // 開始播之後才出現
   if (!file.offline && (!gHasToken() || gMinutesLeft() < RENEW_BEFORE_MIN)) {   // 開播前先續期，播到一半才不會斷
@@ -75,7 +74,7 @@ async function playerOpen(file, { t = 0, mode, resumed = false, meta = null } = 
   const v = h('video', { controls: true, playsinline: true, preload: 'metadata' });
   const a = h('audio', { controls: true, preload: 'metadata' });
   // lastT：最後一個可靠的播放位置（重新載入時 currentTime 會先歸零）；positioned：拿到長度並套用起始位置之後才記進度
-  PLAYER = { file, mode, v, a, box: null, host: null, adopted: null, meta, positioned: false, hide: null, wantLogin: false, lastT: t };
+  PLAYER = { file, mode, v, a, box: null, host: null, adopted: null, meta, positioned: false, hide: null, wantLogin: false, lastT: t, dock: { titleEl, backEl, driveEl } };
   const note = h('p', { class: 'status', role: 'status' }, resumed ? `已重新登入，接回 ${fmtClock(t)}，按播放繼續。` : '');
   const paintMode = () => {
     const label = PLAYER.mode === 'audio' ? '改回影片' : '聲音模式（可在背景播）';
@@ -167,6 +166,25 @@ function playerSwitch() {
   if (!to.getAttribute('src') || to.readyState < 1) playerLoad(to, t);
   else { to.currentTime = t; PLAYER.lastT = t; PLAYER.positioned = true; }
   if (wasPlaying) to.play().catch(() => {});
+}
+// 同一個播放器換一支雲端硬碟上的影片，在按下去的那一下就開始播（iOS 只放行使用者手勢裡的 play()）。
+// 不關掉播放器，換頁時底部的小播放器也不會跳出來。file＝{ id, name, size, mime }，size 一定要有（同 playerOpen）
+function playerSwap(file, { t = 0, meta = null } = {}) {
+  if (!PLAYER) return false;
+  const el = playerEl();
+  try { playerProgress(el); } catch (e) { /* 略過 */ }   // 先記下上一支看到哪裡
+  PLAYER.file = file;
+  PLAYER.meta = meta;
+  const d = PLAYER.dock || {};
+  if (d.titleEl && meta) { d.titleEl.textContent = meta.title || file.name; if (d.titleEl.tagName === 'A' && meta.href) d.titleEl.href = meta.href; }
+  if (d.backEl && meta && meta.href) d.backEl.href = meta.href;
+  if (d.driveEl) d.driveEl.href = driveViewUrl(file.id);
+  G.sizes.set(file.id, file.size); gTellSW();
+  const other = el === PLAYER.v ? PLAYER.a : PLAYER.v;   // 另一個（影片／聲音）還載著上一支：清掉，切換時才會重載這一支
+  if (other.getAttribute('src')) { other.pause(); other.removeAttribute('src'); other.load(); }
+  playerLoad(el, t);
+  el.play().catch(() => {});
+  return true;
 }
 function fmtClock(s) {
   s = Math.max(0, Math.floor(s || 0));

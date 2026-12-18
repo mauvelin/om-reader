@@ -296,14 +296,33 @@ async function viewVideo(id, qs) {
   const prevX = at > 0 ? byId.get(ids[at - 1]) : null;
   const nextX = at >= 0 && at < ids.length - 1 ? byId.get(ids[at + 1]) : null;
   const vHref = (y, play) => '#/video/' + encodeURIComponent(y.id) + (play ? '?auto=1' : '');
+  const vMeta = (y) => ({ kind: 'video', videoId: y.id, title: videoTitle(y), course: ['影片', y.source, (y.meta || {}).author].filter(Boolean).join('・'), href: '#/video/' + encodeURIComponent(y.id) });
   const m = x.meta || {};
   const pos = await videoPos().catch(() => ({}));
+  const s = await gSettings();
   const status = h('p', { class: 'status', role: 'status' });
   const slot = h('div', { class: 'lesson-slot p-slot' });
-  const meta = { kind: 'video', videoId: x.id, title: videoTitle(x), course: ['影片', x.source, m.author].filter(Boolean).join('・'), href: '#/video/' + encodeURIComponent(x.id) };
+  const meta = vMeta(x);
   const mine = () => !!(PLAYER && PLAYER.meta && PLAYER.meta.videoId === x.id);
   const offSpec = { key: 'video:' + x.id, title: videoTitle(x), kind: 'video', ref: x.id, driveId: x.id };
-  const startT = () => { const p = pos[x.id]; return p && p.duration_s && p.t_s < p.duration_s * 0.95 ? p.t_s : 0; };
+  const resumeT = (id) => { const p = pos[id]; return p && p.duration_s && p.t_s < p.duration_s * 0.95 ? p.t_s : 0; };
+  const startT = () => resumeT(x.id);
+  // 播放中不顯示系統的控制鈕：iOS 一開播會蓋一層半透明黑底、帶往回／暫停／往前的控制鈕，要幾秒才收起。
+  // 點一下影片畫面叫回來；離開影片頁（變成底部小播放器）時還原，小播放器要靠它暫停
+  const quietOn = () => { if (PLAYER) { PLAYER.quiet = true; PLAYER.v.controls = false; } };
+  // 上一支／下一支：這一支正在這頁播時，同一個播放器直接換片源、在按下去的那一下開始播，再換到那一支的頁面
+  // （底部小播放器不會跳出來）。下載到這支手機的、登入快過期的、還沒播的，照舊到那一頁再開始播
+  const nbOff = {};
+  for (const y of [prevX, nextX]) if (y) { nbOff[y.id] = !!(await offDone('video:' + y.id)); if (y.size) G.sizes.set(y.id, y.size); }
+  if (s.enabled) gTellSW();
+  const go = (y) => {
+    if (!y) return;
+    if (mine() && !nbOff[y.id] && y.size && s.enabled && gHasToken() && gMinutesLeft() >= RENEW_BEFORE_MIN) {
+      playerSwap({ id: y.id, name: y.name, size: y.size, mime: y.mime || 'video/mp4' }, { t: resumeT(y.id), meta: vMeta(y) });
+      quietOn();
+      location.hash = vHref(y);
+    } else location.hash = vHref(y, true);
+  };
   const start = async () => {
     const e = await offDone(offSpec.key);
     try {
@@ -322,6 +341,7 @@ async function viewVideo(id, qs) {
         await playerOpen({ id: f.id, name: f.name, size: Number(f.size || 0), mime: f.mimeType || 'video/mp4' }, { t: startT(), meta });
       }
       hookEnd();
+      if (mine()) quietOn();
       const el = playerEl();
       if (el) el.play().catch(() => {});
     } catch (err) { status.textContent = err.status === 404 ? '雲端硬碟上找不到這支影片（可能被移除）。' : '播放失敗：' + (err.message || err); }
@@ -346,9 +366,12 @@ async function viewVideo(id, qs) {
   const ext = (href, label, kids) => h('a', { class: 'btn quiet p-ic', href, target: '_blank', rel: 'noopener noreferrer', 'aria-label': label, title: label }, kids);
   const postBtn = m.url ? ext(m.url, '開原貼文', svgIcon('external')) : null;
   const notionBtn = m.notion_page ? ext(notionUrl(String(m.notion_page).replace(/-/g, '')), '在 Notion 開啟', h('span', { class: 'v-notion' }, 'N')) : null;
-  // 播完：提示下一支，不自動播（同練習與課程）；按下去到下一支的頁面並開始播
+  // 播完：提示下一支，不自動播（同練習與課程）；按下去直接播下一支
   const endNote = h('div', { class: 'note end-note', hidden: true }, '這一支播完了。',
-    nextX ? h('a', { class: 'btn primary', href: vHref(nextX, true) }, '下一支') : h('span', null, '清單播完了。'));
+    nextX ? h('button', { type: 'button', class: 'btn primary', onclick: () => go(nextX) }, '下一支') : h('span', null, '清單播完了。'));
+  const skipBtn = (y, icon, label) => icBtn(icon, label, y ? { title: `${label}：${videoTitle(y)}`, onclick: () => go(y) } : { disabled: true });
+  const prevBtn = skipBtn(prevX, 'prev', '上一支');
+  const nextBtn = skipBtn(nextX, 'next', '下一支');
   const hookEnd = () => {
     if (!PLAYER) return;
     PLAYER.onVideoEnd = () => { if (endNote.isConnected) { endNote.hidden = false; paintSeen(); } };
@@ -361,20 +384,24 @@ async function viewVideo(id, qs) {
     }
   };
   const nav = ids.length > 1 && at >= 0 ? h('div', { class: 'doc-nav' },
-    prevX ? h('a', { class: 'btn p-navic', href: vHref(prevX), 'aria-label': '上一支', title: `上一支：${videoTitle(prevX)}` }, svgIcon('back')) : h('span'),
+    prevX ? h('a', { class: 'btn p-navic', href: vHref(prevX), 'aria-label': '上一支', title: `上一支：${videoTitle(prevX)}`, onclick: (e) => { e.preventDefault(); go(prevX); } }, svgIcon('back')) : h('span'),
     h('a', { class: 'btn quiet', href: listHref }, `影片（${at + 1}／${ids.length}）`),
-    nextX ? h('a', { class: 'btn p-navic', href: vHref(nextX), 'aria-label': '下一支', title: `下一支：${videoTitle(nextX)}` }, svgIcon('chev')) : h('span')) : null;
-  const s = await gSettings();
+    nextX ? h('a', { class: 'btn p-navic', href: vHref(nextX), 'aria-label': '下一支', title: `下一支：${videoTitle(nextX)}`, onclick: (e) => { e.preventDefault(); go(nextX); } }, svgIcon('chev')) : h('span')) : null;
   const offE = await offDone(offSpec.key);
   const sig = viewAbort.signal;
   setView(h('div', { class: 'doc-head' }, h('nav', { class: 'crumb' }, h('a', { href: listHref }, '影片')), h('h1', { class: videoTitle(x).length > 28 ? 'long' : null }, videoTitle(x))),
     sub,
     h('section', { class: 'lesson-media' }, slot, status,
-      h('div', { class: 'row p-ctl' }, mine() ? null : playBtn, seenBtn, s.enabled || offE ? offButton(offSpec, null, { icons: true }) : null, postBtn, notionBtn)),
+      h('div', { class: 'row p-ctl' }, prevBtn, mine() ? null : playBtn, nextBtn, seenBtn, s.enabled || offE ? offButton(offSpec, null, { icons: true }) : null, postBtn, notionBtn)),
     endNote, nav);
   PLAYER_SLOT = { name: x.id, el: slot };
-  sig.addEventListener('abort', () => { if (PLAYER_SLOT && PLAYER_SLOT.el === slot) PLAYER_SLOT = null; });
-  if (mine()) { playerAdopt(slot); hookEnd(); }
+  sig.addEventListener('abort', () => {
+    if (PLAYER_SLOT && PLAYER_SLOT.el === slot) PLAYER_SLOT = null;
+    // 換到別頁、播放器沒被下一個影片頁接走（變成底部小播放器）：控制鈕還原
+    setTimeout(() => { if (PLAYER && !PLAYER.adopted) { PLAYER.quiet = false; PLAYER.v.controls = true; } }, 1000);
+  });
+  slot.addEventListener('click', () => { if (PLAYER && PLAYER.quiet && mine()) { PLAYER.quiet = false; PLAYER.v.controls = true; } });
+  if (mine()) { playerAdopt(slot); PLAYER.v.controls = !PLAYER.quiet; hookEnd(); }
   else if (autoplay && (offE || (s.enabled && gHasToken()))) start();   // 從「下一支」進來：直接開始播（同練習清單接下一支）
 }
 // 首頁一段「最近的影片」（手機上存的清單，前 3 支）
