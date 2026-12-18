@@ -454,7 +454,25 @@ async function viewPracticeItem(id, qs) {
   };
   // 拿掉「從」；沒有接續點時只留圖示（不寫「播放」），控制列才放得下一行
   const resumeAt = prog && prog.t_s > 5 && (!prog.duration_s || prog.t_s < prog.duration_s * 0.95) ? clockShort(prog.t_s) : '';
-  const playBtn = h('button', { type: 'button', class: 'btn primary p-play', onclick: start, 'aria-label': resumeAt ? `從 ${resumeAt} 播放` : '播放', title: '播放' }, svgIcon('play'), resumeAt || null);
+  // 播放鈕一直都在：還沒播＝播放（帶接續的時間）；這一支在播＝暫停；暫停中＝繼續播
+  const playBtn = h('button', { type: 'button', class: 'btn primary p-play' });
+  const paintPlay = () => {
+    const el = mine() ? playerEl() : null;
+    const playing = !!(el && !el.paused && !el.ended);
+    const st = playing ? 'pause' : el ? 'play' : 'idle';
+    if (playBtn.dataset.st === st) return;
+    playBtn.dataset.st = st;
+    playBtn.replaceChildren(svgIcon(playing ? 'pause' : 'play'), !el && resumeAt ? resumeAt : '');
+    const label = playing ? '暫停' : el ? '繼續播放' : resumeAt ? `從 ${resumeAt} 播放` : '播放';
+    playBtn.setAttribute('aria-label', label); playBtn.title = label;
+  };
+  playBtn.addEventListener('click', () => {
+    const el = mine() ? playerEl() : null;
+    if (!el) { start(); return; }
+    if (el.paused || el.ended) el.play().catch(() => {}); else el.pause();
+    paintPlay();
+  });
+  paintPlay();
   const matBtn = icBtn('mat', '墊旁模式', { onclick: () => matMode(true) });
   const nav = list ? h('div', { class: 'doc-nav' },
     k > 0 ? h('a', { class: 'btn p-navic', href: listHref(list, k - 1), 'aria-label': '上一支', title: `上一支：${list.rows[k - 1].title}` }, svgIcon('back')) : h('span'),
@@ -468,7 +486,7 @@ async function viewPracticeItem(id, qs) {
   setView(head, h('p', { class: 'page-sub' }, metaLine),
     h('div', { class: 'chips' }, item.energy ? h('span', { class: 'tag' }, h('span', { class: 'p-energy', 'data-e': item.energy }), item.energy) : null, (item.tags || []).map((x) => h('span', { class: 'tag' }, x))),
     h('section', { class: 'lesson-media' }, slot, status,
-      h('div', { class: 'row p-ctl' }, mine() ? null : playBtn, item.kind === 'audio' ? null : matBtn, favBtn, doneBtn, addList.btn, offSpec && (s.enabled || offE) ? offButton(offSpec, null, { icons: true }) : null,
+      h('div', { class: 'row p-ctl' }, playBtn, item.kind === 'audio' ? null : matBtn, favBtn, doneBtn, addList.btn, offSpec && (s.enabled || offE) ? offButton(offSpec, null, { icons: true }) : null,
         h('a', { class: 'btn quiet p-ic', href: driveViewUrl(item.drive_id), target: '_blank', rel: 'noopener noreferrer', 'aria-label': '在雲端硬碟開啟', title: '在雲端硬碟開啟' }, svgIcon('external'))), addList.panel), endNote,
     item.summary ? h('p', null, item.summary) : null,
     (item.notes || []).length ? h('ul', { class: 'p-notes' }, item.notes.map((x) => h('li', null, x))) : null, nav);
@@ -479,6 +497,7 @@ async function viewPracticeItem(id, qs) {
   // 播完：清單有下一支就提示（墊旁模式時 5 秒後自動接下一支，learn 同一套）
   let countdown = null;
   const tick = setInterval(() => {
+    paintPlay();
     if (!mine()) return;
     const el = playerEl();
     if (el.ended && endNote.hidden) {

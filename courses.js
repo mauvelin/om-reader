@@ -681,7 +681,24 @@ async function viewLesson(id, qs) {
     try { await playerOpen(offFile(e), { t, mode: audio || isAudio ? 'audio' : undefined, meta }); const el = playerEl(); if (el) el.play().catch(() => {}); }
     catch (err) { mediaNote.textContent = '離線播放失敗：' + err.message; }
   };
-  playBtn.addEventListener('click', () => startAt(startT || (prog && !prog.completed ? prog.t_s : 0)));
+  // 播放鈕一直都在：還沒播＝播放（帶接續的時間）；這一講在播＝暫停（只有圖示）；暫停中＝繼續播
+  const playIdle = prog && !prog.completed && prog.t_s > 5 ? clockShort(prog.t_s) : '播放';
+  const paintPlay = () => {
+    const el = mine() ? playerEl() : null;
+    const playing = !!(el && !el.paused && !el.ended);
+    const st = playing ? 'pause' : el ? 'play' : 'idle';
+    if (playBtn.dataset.st === st) return;
+    playBtn.dataset.st = st;
+    playBtn.replaceChildren(svgIcon(playing ? 'pause' : 'play'), el ? '' : playIdle);
+    const label = playing ? '暫停' : el ? '繼續播放' : '播放';
+    playBtn.setAttribute('aria-label', label); playBtn.title = label;
+  };
+  playBtn.addEventListener('click', () => {
+    const el = mine() ? playerEl() : null;
+    if (!el) { startAt(startT || (prog && !prog.completed ? prog.t_s : 0)); return; }
+    if (el.paused || el.ended) el.play().catch(() => {}); else el.pause();
+    paintPlay();
+  });
   // 控制列只佔一行（播放與倍速鈕太佔版面）：播放｜速度下拉｜跟隨｜收起影片
   const rateSel = h('select', { class: 'rate-sel', 'aria-label': '播放速度' }, RATES.map((r) => h('option', { value: r }, r + '×')));
   rateSel.value = playerRate();
@@ -725,7 +742,7 @@ async function viewLesson(id, qs) {
     paintDone();
   });
   paintDone();
-  playBtn.hidden = mine();
+  paintPlay();
   const playable = !!key && (s.enabled || !!offE || !!altOff);
   // 下載鈕跟著「影片｜聲音」的選擇換
   const paintOff = () => {};   // 2026-11-28 起下載鈕在「影片｜聲音」那一列，跟著 paintSrc 重畫
@@ -1113,7 +1130,7 @@ async function viewLesson(id, qs) {
   const segTimes = () => [...pane.querySelectorAll('.seg[data-t]')].map((n) => ({ n, t: Number(n.dataset.t) })).sort((a, b) => a.t - b.t);
   back.addEventListener('click', () => { userScrollUntil = 0; const n = pane.querySelector('.seg.active'); if (n) scrollToSeg(n, true); back.hidden = true; });
   const tick = setInterval(() => {
-    playBtn.hidden = mine();
+    paintPlay();
     fold.hidden = !mine() || PLAYER.mode === 'audio' || !!alt;   // 有聲音檔的講次：改用「改聽聲音」，控制列才放得下一行
     swap.hidden = !mine() || !alt;
     if (!swap.hidden) {   // 圖示：要換成的那一種

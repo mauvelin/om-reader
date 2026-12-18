@@ -357,7 +357,7 @@ async function viewVideo(id, qs) {
   const paintPlay = () => {
     const el = mine() ? playerEl() : null;
     const playing = !!(el && !el.paused && !el.ended);
-    const label = playing ? '暫停' : !el && resumeAt ? `從 ${resumeAt} 播放` : '播放';
+    const label = playing ? '暫停' : el ? '繼續播放' : resumeAt ? `從 ${resumeAt} 播放` : '播放';
     playBtn.replaceChildren(svgIcon(playing ? 'pause' : 'play'), !el && resumeAt ? resumeAt : '');
     playBtn.setAttribute('aria-label', label); playBtn.title = label;
   };
