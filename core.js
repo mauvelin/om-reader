@@ -27,6 +27,14 @@ const fmtMB = (b) => (b / 1048576).toFixed(1) + ' MB';
 const IS_IPAD = /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const DEV_KIND = IS_IPAD ? 'iPad' : 'iPhone';
 const HERE = IS_IPAD ? '這台 iPad' : '這支 iPhone';
+// 畫面一打開就由程式選中的主要按鈕：Enter 可以直接按，但不畫焦點外框；按了 Tab 才恢復。
+// 不用 blur 判斷：跳出 Face ID 或切到別的 App 也會 blur，回來外框又會出現
+function quietFocus(btn) {
+  btn.classList.add('quiet-focus');
+  const onTab = (e) => { if (e.key !== 'Tab') return; btn.classList.remove('quiet-focus'); document.removeEventListener('keydown', onTab, true); };
+  document.addEventListener('keydown', onTab, true);
+  btn.focus();
+}
 function svgIcon(name) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');

@@ -71,7 +71,7 @@ function gLoginAsk(why, args) {
     sheet.addEventListener('click', (e) => { if (e.target === sheet) close(false); });
     document.addEventListener('keydown', esc);
     document.body.append(sheet);
-    go.focus();
+    quietFocus(go);
   });
 }
 

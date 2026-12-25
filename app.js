@@ -209,7 +209,7 @@ function lockScreen(title, text, btnLabel, action, extra) {
   });
   setView(h('div', { class: 'lock' }, h('img', { src: 'icons/icon-192.png', alt: '' }), h('h1', null, title),
     text ? h('p', { class: 'muted' }, text) : null, btn, out, extra || null));
-  btn.focus();
+  quietFocus(btn);
 }
 async function viewSetupLock() {
   lockScreen('先設定開啟鎖', `${DEV_KIND} 上的資料會用 Face ID 導出的金鑰加密，沒有你的臉就讀不到。接下來 iOS 會問你要不要把「OM Reader」的通行金鑰存進「密碼」，請同意。`,
