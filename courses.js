@@ -1248,13 +1248,16 @@ let courseFind = {};
 LOCK_HOOKS.push(() => { courseFind = {}; });
 function courseSearchBox(only) {
   const input = h('input', { type: 'search', class: 'csearch', enterkeyhint: 'search', placeholder: only ? '搜尋這門課（逐字稿、摘要、講義、筆記）' : '搜尋全部課程', 'aria-label': '搜尋課程' });
-  const out = h('div', { class: 'csearch-out' });
+  const was = navAgain && courseFind[only || ''];   // 從結果點進去再返回：找的字和結果還在
+  const out = (was && was.done && was.out) || h('div', { class: 'csearch-out' });
   const go = async () => {
     const q = input.value.trim();
-    courseFind[only || ''] = q;
+    const my = courseFind[only || ''] = { q, out };   // out＝結果的區塊，返回時整塊放回來
     if (!q) { out.replaceChildren(); return; }
     out.replaceChildren(h('p', { class: 'muted' }, '搜尋中…'));
     const { hits, total, terms } = await courseSearch(q, only);
+    if (courseFind[only || ''] !== my) return;   // 找到一半又換了字
+    my.done = true;
     if (!total) { out.replaceChildren(h('p', { class: 'muted' }, `找不到「${q}」。`)); return; }
     out.replaceChildren(h('p', { class: 'muted' }, total > hits.length ? `共 ${total} 處，列出前 ${hits.length} 處（摘要在前、筆記保留名額）。` : `共 ${total} 處。`),
       listOf(hits.map((x) => {
@@ -1267,7 +1270,8 @@ function courseSearchBox(only) {
   };
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); go(); } });
   input.addEventListener('search', go);
-  if (navAgain && courseFind[only || '']) { input.value = courseFind[only || '']; go(); }   // 從結果點進去再返回：找的字和結果還在
+  // 結果要在還原位置之前就在畫面上，不然插進來會把位置推走
+  if (was) { input.value = was.q; if (!was.done) go(); }
   return h('div', { class: 'csearch-box' }, findBox(input), out);
 }
 

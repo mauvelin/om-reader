@@ -265,6 +265,7 @@ async function route() {
     if (!KEY) return viewLock();
     $('#q').value = hash.startsWith('#/s/') ? decodeURIComponent(hash.slice(4)) : '';
     if (curHash && moved) { dyLeave(curHash); posKept.set(curHash, y0); }
+    routeMoved = moved;
     navAgain = moved && (tabBack || !!(history.state && history.state.om));
     tabBack = false;
     history.replaceState({ ...history.state, om: 1 }, '');
@@ -294,7 +295,8 @@ async function route() {
     else if (hash.startsWith('#/settings')) await viewSettings();
     else await viewHome();
     const y = !moved ? y0 : navAgain ? posKept.get(hash) : 0;
-    if (y && (location.hash || '#/') === hash && !POS_OWN.test(hash)) scrollBack(y);
+    if (y && (location.hash || '#/') === hash && (!POS_OWN.test(hash) || placeBack === hash)) scrollBack(y);
+    placeBack = null;
   } catch (e) {
     setView(h('h1', null, '出錯了'), h('pre', { class: 'raw wrap' }, String(e && e.stack || e)));
   } finally {
@@ -335,12 +337,13 @@ function updateChrome(hash, locked) {
 /* ── 重開或重新解鎖：離開不到 30 分鐘就回到剛才那一頁和位置，超過就到「今天」。
    停在哪一頁也算個人內容，加密後才存 ── */
 const PLACE_MS = 30 * 60 * 1000;
+let placeBack = null;   // 剛用記下的位置回到這一頁：自己記位置的那幾頁也照這個捲
 let placeCold = true;   // 這次打開 App 還沒解鎖過
 let placeJob = Promise.resolve();
 const placeBare = () => !location.hash || location.hash === '#' || location.hash === '#/';
 function placeSave(hash, y) {
   if (!KEY) return;
-  const key = KEY, rec = { hash, y: y === false ? 0 : Math.round(y), at: Date.now() };
+  const key = KEY, rec = { hash, y: y === false ? 0 : Math.round(y), at: Date.now(), keep: dyKept.get(hash), lg: hash === '#/ledger' ? lgF : undefined };
   placeJob = placeJob.then(async () => kvSet('place', await seal(te.encode(JSON.stringify(rec)), key))).catch(() => {});
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') placeSave(curHash || location.hash || '#/', window.scrollY); });
@@ -352,10 +355,14 @@ UNLOCK_HOOKS.push(async () => {
   const sealed = await kvGet('place');
   if (!sealed) return;
   const p = JSON.parse(td.decode(await open_(sealed)));
-  const hash = Date.now() - p.at > PLACE_MS ? '#/today' : cold ? p.hash : '';
-  if (!hash) return;
-  history.replaceState(null, '', hash);
-  if (hash !== '#/today' && p.y) { posKept.set(hash, p.y); tabBack = true; }
+  const now = location.hash || '#/', hash = Date.now() - p.at > PLACE_MS ? '#/today' : cold ? p.hash : now;
+  history.replaceState(history.state, '', hash);
+  if (hash === '#/today' || hash !== p.hash) return;
+  // 條件和展開的筆數也放回去（清單夠長才捲得到原位）；curHash 清掉，這樣算換頁，才會照返回的方式還原
+  if (p.lg) lgF = Object.assign(lgNew(), p.lg);
+  if (p.keep) dyKept.set(hash, { ...p.keep, y: p.y });
+  curHash = null; tabBack = true;
+  if (p.y) { posKept.set(hash, p.y); if (/^#\/p\//.test(hash)) placeBack = hash; }
 });
 /* ── 有新版：換頁時才出現在上面，不推動正在看的內容；按一下重新載入 ── */
 let newver = false;

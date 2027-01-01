@@ -338,6 +338,7 @@ function setView(...kids) {
 // 返回快取：文章、清單、搜尋、分類離開時把整個畫面（含展開筆數、篩選、捲動位置）留著，回來直接還原
 const viewCache = new Map();
 let curHash = null;
+let routeMoved = false;   // 這次換了頁（不是同一頁重畫）
 let navAgain = false;   // 這次是返回（或切回分頁），不是點連結進來的：app.js 的 route 設定
 const CACHEABLE = /^#\/(p|l|s|c)\/|^#\/browse/;
 function stashView() {

@@ -399,7 +399,7 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
   border: 1.5px solid var(--line2); border-radius: 0; font-size: 14px; line-height: 1; color: var(--on-color); font-weight: var(--fw-strong); }
 .done-box.on { background: var(--ink-moss); border-color: var(--ink-moss); }
 .list a.item.lesson-row .done-box { grid-column: 2; grid-row: 1 / span 2; }
-.next-tag { display: inline-block; margin-right: 6px; padding: 0 6px; font-size: var(--fs-chip); color: var(--on-color); background: var(--accent); border-radius: 999px; }
+.next-tag { display: inline-block; margin-right: 6px; font-size: var(--fs-chip); }
 .chapter-head { font-size: var(--fs-body); color: var(--fg); }
 .ch-frac { margin-left: 8px; font-size: var(--fs-chip); font-weight: normal; color: var(--muted); }
 .lesson-ctl .done-ic { gap: 6px; padding: 0 10px; font-size: var(--fs-chip); font-weight: normal; background: var(--chip); border-color: transparent; }
@@ -765,7 +765,7 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
 .ch-frac { color: var(--muted); }
 .ch-handouts { border: 0; padding: 0 0 0 var(--sp-3); margin: 0 0 var(--sp-2); }
 .ch-handouts a { color: var(--fg); }
-.next-tag { background: none; color: var(--accent); padding: 0; border-radius: 0; font-weight: var(--fw-strong); }
+.next-tag { color: var(--accent); font-weight: var(--fw-strong); }
 .next-tag::after { content: "・"; color: var(--muted); font-weight: normal; }
 .lesson-row .done { color: var(--muted); font-weight: normal; font-size: var(--fs-chip); }
 .lesson-ctl .done-ic.on, .lesson-ctl .done-ic:disabled { color: var(--muted); background: transparent; border-color: transparent; font-weight: normal; }
@@ -879,7 +879,9 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
 .dy-sliding { position: relative; overflow: hidden; }
 .dy-sliding > :not(.dy-swbg) { position: relative; z-index: 1; background: var(--bg); transform: translateX(var(--dx, 0)); }
 .dy-sliding.back > :not(.dy-swbg) { transition: transform .16s ease-out; }
-.dy-swbg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; padding-right: var(--sp-4); color: var(--danger); background: var(--chip); }
+.dy-sliding.back > .dy-swbg { transition: width .16s ease-out; }
+/* 只有露出來的那一段有底色：蓋滿整列的話，列裡的空隙會透出紅色 */
+.dy-swbg { position: absolute; inset: 0 0 0 auto; width: calc(0px - var(--dx, 0px)); overflow: hidden; display: flex; align-items: center; justify-content: flex-end; padding-right: var(--sp-4); color: var(--danger); background: var(--chip); }
 .dy-swbg.go { color: var(--bg); background: var(--danger); }
 .dy-mbox.turned { min-height: calc(100vh - 130px); }
 /* 手機單手：主要按鈕佔滿剩下的寬度，左右手都按得到 */
@@ -1048,3 +1050,21 @@ body.away .daily { opacity: 0; }   /* 切到別的 App：縮圖看不到內容�
 #newver { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: var(--hit); font: inherit; font-size: var(--fs-chip); color: var(--accent); background: var(--chip); border: 0; cursor: pointer; }
 #newver[hidden] { display: none; }
 #newver svg.i { width: 18px; height: 18px; }
+/* 查帳：現在限定了什麼、手機另有幾筆；小結：可能重複 */
+.lg-conds { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
+.lg-conds[hidden] { display: none; }
+.lg-conds .filter svg.i { width: 14px; height: 14px; margin-left: 6px; vertical-align: -2px; color: var(--muted); }
+.lg-phone { margin: var(--sp-4) 0 0; }
+.lg-phone a { display: inline-flex; align-items: center; min-height: var(--hit); }
+.ms-row:disabled :is(.t, .n) { color: var(--muted); font-weight: var(--fw-regular); }
+.ms-back { margin-left: var(--sp-2); font-size: var(--fs-label); color: var(--muted); }
+.ms-maybe ul { list-style: none; margin: 0; padding: 0; }
+.ms-maybe li { margin: var(--sp-3) 0; }
+.ms-maybe li p { margin: 0; }
+.ms-maybe .ms-dupt { font-weight: var(--fw-strong); font-variant-numeric: tabular-nums; }
+.ms-maybe li .m { font-size: var(--fs-label); color: var(--muted); }
+.ms-maybe li .m:first-child { margin-right: var(--sp-2); }
+.ms-maybe li .m:last-child { margin-left: var(--sp-2); }
+/* 最窄的手機：頂列搜尋框的提示字剛好放得下；別的框放不下就用刪節號 */
+input:placeholder-shown { text-overflow: ellipsis; }
+@media (max-width: 340px) { .qform input { padding-left: 33px; padding-right: 4px; } }
