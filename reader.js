@@ -175,12 +175,14 @@ function decodePostings(s) {
 }
 // 回傳命中的文件路徑集合：基底索引（剔除之後改過或刪掉的）＋ delta 索引
 async function search(q) {
-  const toks = queryTokens(q);
+  const fq = findQuery(q);
+  // 每組（或）各自取聯集，組和組之間取交集；有一個詞查不了索引（單一個字），那一組就留給逐篇驗證
+  const groups = fq.groups.map((g) => g.map((w) => queryTokens(w).filter((t) => t.length > 1))).filter((g) => g.every((x) => x.length));
+  const toks = groups.flat(2);
   if (!toks.length) return { paths: [], toks };
   const im = await indexMeta();
   if (!im) return { paths: [], toks };
-  let acc = null;
-  for (const t of toks) {
+  const docsWith = async (t) => {
     const hit = new Set();
     const shardObj = await indexShard(fnv1a(t) % im.shards);
     if (shardObj[t]) for (const i of decodePostings(shardObj[t])) {
@@ -188,23 +190,34 @@ async function search(q) {
       if (!im.staleSet.has(p)) hit.add(p);
     }
     if (im.delta.idx[t]) for (const i of decodePostings(im.delta.idx[t])) hit.add(im.delta.docs[i]);
-    acc = acc ? new Set([...acc].filter((p) => hit.has(p))) : hit;
+    return hit;
+  };
+  const both = (a, b) => (a ? new Set([...a].filter((p) => b.has(p))) : b);
+  let acc = null;
+  for (const g of groups) {
+    const any = new Set();
+    for (const ts of g) {
+      let one = null;
+      for (const t of ts) { one = both(one, await docsWith(t)); if (!one.size) break; }
+      for (const p of one) any.add(p);
+    }
+    acc = both(acc, any);
     if (!acc.size) break;
   }
   return { paths: [...(acc || [])], toks };
 }
-// 摘要：先去掉 markdown 記號，再取第一個詞附近的一段，所有查詢詞都標記
+// 摘要：先去掉 markdown 記號，再取第一個詞附近的一段，所有查詢詞都標記；fq＝findQuery 的結果
 function plainText(text) {
   return splitFrontmatter(text).body
     .replace(/!\[\[[^\]]*\]\]/g, '').replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, '$2')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '').replace(/[*_`~]{1,3}/g, '').replace(/\s+/g, ' ');
 }
-function snippet(text, terms) {
-  const body = plainText(text);
+function snippet(text, fq) {
+  const body = plainText(text), terms = fq.words;
   const low = body.toLowerCase();
-  const hits = terms.map((t) => low.indexOf(t.toLowerCase())).filter((i) => i >= 0);
-  if (hits.length < terms.length) return null;
+  if (!fq.has(low)) return null;
+  const hits = terms.map((t) => low.indexOf(t)).filter((i) => i >= 0);
   const i = Math.min(...hits);
   const start = Math.max(0, i - 30);
   const piece = (start > 0 ? '…' : '') + body.slice(start, i + 90) + (i + 90 < body.length ? '…' : '');
@@ -589,9 +602,9 @@ function viewLaneTree(cat, lane) {
   const q = h('input', { type: 'search', class: 'csearch', enterkeyhint: 'search', placeholder: `篩選 ${laneName(lane)} 的標題與檔名`, 'aria-label': '篩選這個區塊' });
   let typing;
   q.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => {
-    const terms = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (!terms.length) { showTree(); return; }
-    const hit = docs.filter((d) => { const x = (docTitle(d) + ' ' + d.p.slice(base.length)).toLowerCase(); return terms.every((t) => x.includes(t)); });
+    const fq = findQuery(q.value);
+    if (!fq.any) { showTree(); return; }
+    const hit = docs.filter((d) => { const x = (docTitle(d) + ' ' + d.p.slice(base.length)).toLowerCase(); return fq.hits(x); });
     const byDir = new Map();
     for (const d of hit.sort(cmpDoc)) { const rel = d.p.slice(base.length); const dir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '（這一層）'; if (!byDir.has(dir)) byDir.set(dir, []); byDir.get(dir).push(d); }
     tree.replaceChildren(h('p', { class: 'muted' }, hit.length ? `符合 ${hit.length} 則` : '沒有符合的檔。'),
@@ -609,7 +622,7 @@ function viewLaneTree(cat, lane) {
     lane === 'self/resources' ? h('a', { class: 'btn', href: '#/courses' }, svgIcon('course'), '改用課程方式看') : null);
   setView(h('div', { class: 'doc-head' }, h('h1', null, laneName(lane))),
     h('p', { class: 'page-sub' }, `${root.dirs.size} 個資料夾・${docs.length.toLocaleString()} 則`),
-    q, tools, tree,
+    findBox(q), tools, tree,
     h('p', { class: 'muted more' }, h('a', { href: '#/l/' + enc(lane) + '?all=1' }, '改看全部檔案清單（不分資料夾）')));
 }
 async function viewLane(arg) {
@@ -1131,9 +1144,9 @@ function htmlLink(href, from) {
 
 // 全站搜尋也找課程（課名）與練習（標題、風格、老師、系列、摘要、標籤；練習目錄的同一套欄位）：
 // 每個詞都要出現；各最多 10 筆，帶〔課程〕〔練習〕小標籤
-async function searchCoursesPractice(tl) {
+async function searchCoursesPractice(fq) {
   const out = [];
-  const has = (parts) => { const x = parts.filter(Boolean).join(' ').toLowerCase(); return tl.every((t) => x.includes(t)); };
+  const has = (parts) => { return fq.hits(parts.filter(Boolean).join(' ').toLowerCase()); };
   const tag = (label) => h('span', { class: 'kind-tag' }, label);
   const ci = typeof courseIndex === 'function' ? await courseIndex().catch(() => null) : null;
   if (ci) {
@@ -1161,17 +1174,16 @@ async function viewSearch(q) {
   $('#q').value = q;
   const cat = await catalog();
   if (!cat) return emptyState();
-  const terms = q.trim().split(/\s+/).filter(Boolean);
+  const fq = findQuery(q), terms = fq.words;
   const { paths, toks } = await search(q);
   if (!toks.length || (terms.length === 1 && [...terms[0]].length === 1)) {
-    return setView(h('h1', null, '搜尋'), h('p', { class: 'empty-box' }, '請輸入至少兩個字（多個詞用空白分開，每個詞都要出現）。'));
+    return setView(h('h1', null, '搜尋'), h('p', { class: 'empty-box' }, '請輸入至少兩個字。', h('br'), FIND_TIP));
   }
-  const tl = terms.map((t) => t.toLowerCase());
   const ql = q.trim().toLowerCase();
-  const rank = (d) => { const t = docTitle(d).toLowerCase(); return t === ql ? 0 : tl.every((x) => t.includes(x)) ? 1 : 2; };
+  const rank = (d) => { const t = docTitle(d).toLowerCase(); return t === ql ? 0 : fq.has(t) ? 1 : 2; };
   const cands = paths.map((p) => cat.byPath.get(p)).filter(Boolean);
   cands.sort((a, b) => rank(a) - rank(b) || String(b.d || '').localeCompare(String(a.d || '')));
-  const extra = await searchCoursesPractice(tl);   // 課程與練習（不在全文索引裡）：列在最上面、帶小標籤
+  const extra = await searchCoursesPractice(fq);   // 課程與練習（不在全文索引裡）：列在最上面、帶小標籤
   if (!cands.length && !extra.length) return setView(h('h1', null, `「${q}」`), h('p', { class: 'empty-box' }, '沒有找到。'));
   const laneCountsQ = new Map();
   for (const d of cands) laneCountsQ.set(d.l, (laneCountsQ.get(d.l) || 0) + 1);
@@ -1181,7 +1193,7 @@ async function viewSearch(q) {
   const more = h('button', { type: 'button', class: 'btn more', hidden: true }, '再多 50 則');
   const chipRow = h('div', { class: 'filter-row' });
   const pool = () => (state.lane ? cands.filter((d) => d.l === state.lane) : cands);
-  // 逐篇驗證：每個詞都要真的出現在標題或內文（索引是二字組，會有假陽性）
+  // 逐篇驗證：詞要真的出現在標題或內文（索引是二字組，會有假陽性）
   const trMap = typeof transcriptLessons === 'function' ? await transcriptLessons().catch(() => null) : null;
   const page = async () => {
     more.hidden = true;
@@ -1190,16 +1202,16 @@ async function viewSearch(q) {
     while (state.cursor < all.length && added < 50) {
       const d = all[state.cursor++];
       const text = await docText(d);
-      const sn = text ? snippet(text, terms) : null;
+      const sn = text ? snippet(text, fq) : null;
       const title = docTitle(d).toLowerCase();
-      if (!sn && !tl.every((x) => title.includes(x))) continue;
+      if ((!sn && !fq.has(title)) || (fq.no.length && fq.bars(title + ' ' + (text || '').toLowerCase()))) continue;
       added++; state.shown++;
       const lx = trMap && text ? trMap.get(d.p) : null;   // 逐字稿：直接開講次頁的那一秒
-      const hit = lx ? transcriptHits(text, terms, lx.lesson) : null;
-      list.append(hit ? lessonHitLink(lx, hit, terms) : itemLink(d, sn ? h('span', { class: 'snip' }, ...sn) : null, { q: q.trim() }));
+      const hit = lx ? transcriptHits(text, fq, lx.lesson) : null;
+      list.append(hit ? lessonHitLink(lx, hit, terms) : itemLink(d, sn ? h('span', { class: 'snip' }, ...sn) : null, { q: terms.join(' ') }));
     }
     info.textContent = `${state.shown + (state.lane ? 0 : extra.filter((x) => !x.classList.contains('muted')).length)} 則${state.cursor < all.length ? `・還有 ${all.length - state.cursor} 則待比對` : ''}`;
-    if (!state.shown && state.cursor >= all.length && (state.lane || !extra.length)) list.replaceChildren(h('li', { class: 'empty' }, '索引有候選，但沒有一則同時包含所有詞。'));
+    if (!state.shown && state.cursor >= all.length && (state.lane || !extra.length)) list.replaceChildren(h('li', { class: 'empty' }, '沒有找到。'));
     more.hidden = state.cursor >= all.length;
   };
   more.addEventListener('click', page);

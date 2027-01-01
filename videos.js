@@ -149,12 +149,12 @@ function videoSorted(items, k) {
     : k === 'short' ? (a, b) => dur(a) - dur(b) : (a, b) => dur(b) - dur(a);
   return items.map((x, i) => [x, i]).sort((a, b) => cmp(a[0], b[0]) || (k === 'short' || k === 'long' ? 0 : part(a[0]) - part(b[0])) || a[1] - b[1]).map((x) => x[0]);
 }
-// 搜尋：標題（含頻道名）、帳號、Notion 主題；空白分開的每個字都要有
-function videoMatch(x, words) {
-  if (!words.length) return true;
+// 搜尋：標題（含頻道名）、帳號、Notion 主題；fq＝findQuery 的結果
+function videoMatch(x, fq) {
+  if (!fq.any) return true;
   const m = x.meta || {};
   const hay = [videoTitle(x), m.author, m.database, x.source].filter(Boolean).join(' ').toLowerCase();
-  return words.every((w) => hay.includes(w));
+  return fq.hits(hay);
 }
 // 清單篩過、排過的順序，給影片頁的「上一支／下一支」用（存在這個分頁的 sessionStorage）
 function videoQueueSave(ids, back) { try { sessionStorage.setItem('om-video-queue', JSON.stringify({ ids, back })); } catch (e) { /* 略過 */ } }
@@ -215,8 +215,8 @@ async function viewVideos(qs) {
   const render = () => {
     if (location.hash.startsWith('#/videos') && location.hash !== myHash()) history.replaceState(history.state, '', location.pathname + location.search + myHash());
     const items = (data && data.items) || [];
-    const words = st.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const found = items.filter((x) => videoMatch(x, words));
+    const fq = findQuery(st.q);
+    const found = items.filter((x) => videoMatch(x, fq));
     // 主題＝Notion 主題 DB（說明檔的 database）；只有一個主題時不顯示這顆鈕
     const dbs = new Map();
     items.forEach((x) => { const d = x.meta.database || '其他'; dbs.set(d, 0); });
@@ -249,7 +249,7 @@ async function viewVideos(qs) {
   // 沒登入：只放一顆鈕（說明句子多餘）
   const askLogin = (label) => status.replaceChildren(h('button', { type: 'button', class: 'btn', onclick: () => gLogin({ returnHash: location.hash }).catch((e) => { status.textContent = e.message; }) }, label));
   setView(h('div', { class: 'doc-head' }, h('nav', { class: 'crumb' }, h('a', { href: '#/courses' }, '課程')), h('h1', null, '影片')),
-    q, filters, h('div', { class: 'p-count' }, count, clear, sel), status, list);
+    findBox(q), filters, h('div', { class: 'p-count' }, count, clear, sel), status, list);
   paint(cached);
   try {
     const back = JSON.parse(sessionStorage.getItem('om-video-scroll') || 'null');

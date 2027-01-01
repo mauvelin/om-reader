@@ -383,11 +383,11 @@ async function viewDiary() {
   const q = h('input', { type: 'search', placeholder: '找寫過的字', 'aria-label': '找寫過的字', autocomplete: 'off', enterkeyhint: 'search', value: keep.word });
   const list = h('div');
   const paint = async () => {
-    const word = q.value.trim().toLowerCase();
+    const word = q.value.trim(), fq = findQuery(word);
     const days = new Map();
     for (const x of dyList((e) => e.kind === 'jot' || e.kind === 'review')) {
       const s = x.e.text || '';
-      if (word && !s.toLowerCase().includes(word)) continue;
+      if (fq.any && !fq.hits(s.toLowerCase())) continue;
       if (!days.has(x.e.day)) days.set(x.e.day, []);
       days.get(x.e.day).push(x.e);
     }
@@ -399,7 +399,7 @@ async function viewDiary() {
       keys.length > keep.limit ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => { keep.limit += 40; paint(); } }, '看更早的')) : '');
   };
   q.addEventListener('input', () => { keep.word = q.value; keep.limit = 40; paint(); });
-  root.append(h('h1', null, '以前的日記'), h('div', { class: 'field' }, q), list);
+  root.append(h('h1', null, '以前的日記'), h('div', { class: 'field' }, findBox(q)), list);
   dyPaint = { root, fn: paint };
   await paint();
   setView(root);

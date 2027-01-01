@@ -104,6 +104,11 @@ body.locked #brand { visibility: hidden; }
   background: var(--card); border: 1px solid var(--field-line); border-radius: 0; -webkit-appearance: none; appearance: none;
 }
 .qform input::-webkit-search-cancel-button { -webkit-appearance: none; }
+/* 搜尋寫法的提示：點進空白的框才浮出來，不推動版面、不擋點擊 */
+.find-wrap { position: relative; }
+.find-tip { display: none; position: absolute; z-index: 6; top: 100%; left: 0; max-width: 100%; margin-top: 2px; padding: 4px 10px; font-size: var(--fs-label); line-height: 1.5; color: var(--muted); background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-card); pointer-events: none; }
+.find-wrap > .csearch ~ .find-tip { margin-top: calc(2px - var(--sp-2)); }
+input:focus:placeholder-shown ~ .find-tip { display: block; }
 
 /* ── 底部分頁列（iPhone 單手） ── */
 .tabs {

@@ -177,12 +177,12 @@ function practiceVideos(data) {
     filters.replaceChildren(bar, panel ? h('div', { class: 'p-panel' }, panel) : '');
   };
   const matches = () => {
-    const words = st.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const fq = findQuery(st.q);
     const minute = P_MINUTES.find(([k]) => k === st.minutes);
     return practiceSorted(data.items.filter((r) => (!minute || minute[2](r.duration_min))
       && (!st.energy.length || st.energy.includes(r.energy)) && levelOk(r, st.levels) && (!st.styles.length || st.styles.includes(r.style))
       && (!st.fav || isFav(r.id)) && (!st.audio || r.kind === 'audio')
-      && words.every((w) => [r.title, r.style, r.teacher, r.series, r.summary, ...(r.tags || [])].join(' ').toLowerCase().includes(w))), st.sort);
+      && (!fq.any || fq.hits([r.title, r.style, r.teacher, r.series, r.summary, ...(r.tags || [])].join(' ').toLowerCase()))), st.sort);
   };
   const paint = () => {
     paintFilters();
@@ -213,7 +213,7 @@ function practiceVideos(data) {
   sort.value = st.sort;
   sort.addEventListener('change', () => { st.sort = sort.value; sort.classList.toggle('on', !!st.sort); save(); paint(); });
   paint();
-  return h('div', null, q, filters, start, h('div', { class: 'p-count' }, count, random, clear, sort), list);
+  return h('div', null, findBox(q), filters, start, h('div', { class: 'p-count' }, count, random, clear, sort), list);
 }
 // 影片頁的開頭：練到一半的清單（接下一支）、自己排的清單，以及最近練過的三支
 function practiceStart(data) {

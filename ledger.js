@@ -43,14 +43,33 @@ function lgDate(w) {
   if (!m || !(m[1] || (m[2] && /[-/月]/.test(w)))) return null;
   return [m[1], m[2], m[3]].map((x) => (x ? dyPad(Number(x)) : ''));
 }
-// 關鍵字：空格隔開的每個字都要有；字、金額、日期都認（「NT$1,280」「1280元」「12 月」也行）
+// 金額範圍：1000以上、>1000、500以下、<500、500-1000、500~1000、500到1000（「12-22」這種像日期的當日期）
+function lgRange(w) {
+  const num = '(?:nt)?\\$?(\\d[\\d,]*(?:\\.\\d+)?)元?', n = (x) => Number(x.replace(/,/g, ''));
+  let m = new RegExp(`^${num}(?:-|−|–|~|～|到)${num}$`).exec(w);
+  if (m) { const [a, b] = [n(m[1]), n(m[2])]; return (x) => x >= Math.min(a, b) && x <= Math.max(a, b); }
+  m = new RegExp(`^([>＞<＜])([=＝]?)${num}$`).exec(w);
+  if (m) { const v = n(m[3]), eq = !!m[2]; return /[>＞]/.test(m[1]) ? (x) => x > v || (eq && x === v) : (x) => x < v || (eq && x === v); }
+  m = new RegExp(`^${num}(以上|以下)$`).exec(w);
+  if (m) { const v = n(m[1]); return m[2] === '以上' ? (x) => x >= v : (x) => x <= v; }
+  return null;
+}
+// 關鍵字：且、排除、或照 core.js 的 findQuery；字、金額、金額範圍、日期都認（「NT$1,280」「1280元」「12 月」也行）。
+// 「-80」是找金額 80（退款就顯示成 −80），不是排除
 function lgMatch(word) {
-  const ws = word.trim().toLowerCase().replace(/(\d)\s+(?=[年月日元])/g, '$1').replace(/(nt\$|\$)\s+/g, '$1').split(/\s+/).filter(Boolean).map((w) => {
+  const info = new Map();
+  const fq = findQuery(word.toLowerCase().replace(/(\d)\s+(?=[年月日元])/g, '$1').replace(/(nt\$|\$)\s+/g, '$1')
+    .replace(/([>＞<＜][=＝]?)\s+(?=[\d$n])/g, '$1').replace(/(\d)\s*(~|～|到)\s*(?=[\d$])/g, '$1$2').replace(/(\d元?)\s+(?=以[上下])/g, '$1').replace(/(\d元?)\s+[-−–]\s+(?=[\d$])/g, '$1-'),
+  /^[-−－](nt)?\$?[\d,.]+元?$/);
+  for (const w of [...fq.words, ...fq.no]) {
     const n = w.replace(/^[-−+]?(nt)?\$?[-−+]?/, '').replace(/元$/, '').replace(/,/g, '');
-    return { w, n: /^\d+(\.\d+)?$/.test(n) ? Number(n) : null, d: lgDate(w) };
-  });
-  return (r, text) => ws.every(({ w, n, d }) => text.toLowerCase().includes(w) || (n != null && r.amount != null && Math.abs(r.amount) === n)
-    || (d && (!d[0] || r.day.slice(0, 4) === d[0]) && (!d[1] || r.day.slice(5, 7) === d[1]) && (!d[2] || r.day.slice(8) === d[2])));
+    let d = lgDate(w);
+    if (d && (Number(d[1]) > 12 || Number(d[2]) > 31)) d = null;
+    info.set(w, { n: /^\d+(\.\d+)?$/.test(n) ? Number(n) : null, d, between: d ? null : lgRange(w) });
+  }
+  const one = (r, low, w) => { const { n, d, between } = info.get(w); return low.includes(w) || (between && r.amount != null && between(Math.abs(r.amount))) || (n != null && r.amount != null && Math.abs(r.amount) === n)
+    || (d && (!d[0] || r.day.slice(0, 4) === d[0]) && (!d[1] || r.day.slice(5, 7) === d[1]) && (!d[2] || r.day.slice(8) === d[2])); };
+  return (r, text) => { const low = text.toLowerCase(); return !fq.any || fq.hits((w) => one(r, low, w)); };
 }
 function lgRows(rows, limit, line) {
   const ul = h('ul', { class: 'dy-ledger' });
@@ -77,6 +96,7 @@ const lgSearch = (label, value, on) => {
   q.addEventListener('keydown', (e) => { if (e.key === 'Enter') q.blur(); });
   return q;
 };
+const lgSearchBox = (q) => [q, findTip(q, `${FIND_TIP}　500以上　500~1000`)];
 /* ── 分組、排序、常用視圖 ── */
 const LG_GROUPS = { tx: [['month', '依月份'], ['year', '依年份'], ['cat', '依分類'], ['pay', '依付款方式'], ['none', '不分組']],
   mv: [['month', '依月份'], ['year', '依年份'], ['acc', '依帳戶'], ['type', '依種類'], ['none', '不分組']] };
@@ -150,7 +170,7 @@ async function viewAccount(id) {
   };
   root.append(h('h1', { class: 'lg-h1' }, a.name), h('p', { class: 'lg-bal' }, h('span', { class: 'lg-cur' }, lgCur(a.cur)), lgNum(a.bal)),
     a.off ? h('p', { class: 'dy-sync warn' }, '逐筆加起來的餘額和來源不同，先別當作準確的數字。') : '',
-    h('div', { class: 'lg-find' }, svgIcon('search'), lgSearch('找這個帳戶的進出', '', (v) => { word = v; limit = 60; paint(); })), list, lgAsOf(d));
+    h('div', { class: 'lg-find' }, svgIcon('search'), ...lgSearchBox(lgSearch('找這個帳戶的進出', '', (v) => { word = v; limit = 60; paint(); }))), list, lgAsOf(d));
   dyPaint = { root, fn: paint };
   await paint();
   setView(root);
@@ -279,7 +299,7 @@ async function viewLedger() {
           : [h('p', { class: 'muted' }, '沒有找到。')])].filter(Boolean));
   };
   drawTools();
-  root.append(dySeg('ledger'), h('h1', { class: 'vh' }, '查帳'), h('div', { class: 'lg-find' }, svgIcon('search'), search, clear, filter), views, tools, body, lgAsOf(d));
+  root.append(dySeg('ledger'), h('h1', { class: 'vh' }, '查帳'), h('div', { class: 'lg-find' }, svgIcon('search'), search, clear, filter, lgSearchBox(search)[1]), views, tools, body, lgAsOf(d));
   dyPaint = { root, fn: async () => { drawTools(); await paint(); } };
   await paint();
   setView(root);

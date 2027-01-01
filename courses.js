@@ -1188,12 +1188,12 @@ async function copyText(text) {
 const SEARCH_MAX = 200, SEARCH_NOTES_QUOTA = 30;
 const STAMP_RE = /^\[(\d{2}):(\d{2}):(\d{2})\] /;
 async function courseSearch(q, only) {
-  const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const fq = findQuery(q), terms = fq.words;
   if (!terms.length) return { hits: [], total: 0 };
   const { paths } = await search(q);
   const cand = new Set(paths);
   const ci = await courseIndex();
-  const has = (line) => { const x = (line || '').toLowerCase(); return terms.every((t) => x.includes(t)); };
+  const has = (line) => fq.hits((line || '').toLowerCase());
   const sum = [], tr = [], notes = [];
   for (const c of only ? [only] : ci.list) {
     for (const l of c.lessons) {
@@ -1230,7 +1230,8 @@ function markTerms(text, terms) {
   const out = h('span', { class: 'snip' });
   const low = text.toLowerCase();
   let i = 0;
-  const cut = text.length > 140 ? Math.max(0, low.indexOf(terms[0]) - 40) : 0;
+  const at = terms.map((t) => low.indexOf(t)).filter((k) => k >= 0);
+  const cut = text.length > 140 && at.length ? Math.max(0, Math.min(...at) - 40) : 0;
   if (cut) { out.append('…'); i = cut; }
   const end = Math.min(text.length, i + 160);
   while (i < end) {
@@ -1257,7 +1258,7 @@ function courseSearchBox(only) {
     if (!total) { out.replaceChildren(h('p', { class: 'muted' }, `找不到「${q}」。`)); return; }
     out.replaceChildren(h('p', { class: 'muted' }, total > hits.length ? `共 ${total} 處，列出前 ${hits.length} 處（摘要在前、筆記保留名額）。` : `共 ${total} 處。`),
       listOf(hits.map((x) => {
-        const qq = encodeURIComponent(q);   // 點進去照樣標出搜尋的詞、捲到命中那一處
+        const qq = encodeURIComponent(terms.join(' '));   // 點進去照樣標出搜尋的詞、捲到命中那一處
         const href = x.l ? `#/lesson/${x.l.id}?t=${x.t || 0}${x.kind === '摘要' ? '&tab=summary' : ''}&q=${qq}` : pageHref(x.d.p) + '?q=' + qq;
         const where = x.l ? `${x.l.order ? x.l.order + '　' : ''}${x.l.lesson_title || x.l.title}` : docTitle(x.d);
         return h('li', null, h('a', { class: 'item', href }, h('span', { class: 't' }, where, h('span', { class: 'kind-tag' }, x.kind)),   // 種類小標籤，同頂列搜尋
@@ -1267,7 +1268,7 @@ function courseSearchBox(only) {
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); go(); } });
   input.addEventListener('search', go);
   if (navAgain && courseFind[only || '']) { input.value = courseFind[only || '']; go(); }   // 從結果點進去再返回：找的字和結果還在
-  return h('div', { class: 'csearch-box' }, input, out);
+  return h('div', { class: 'csearch-box' }, findBox(input), out);
 }
 
 // LearnText.renderMarkdown 回傳字串；renderTranscript 回傳 {html}
@@ -1412,9 +1413,8 @@ async function transcriptLessons() {
   }
   return ci.byTranscript;
 }
-// 逐字稿正文裡同時含所有詞的行：回傳第一處的秒數與那一行，加上總共幾處（courseSearch 的逐行規則）
-function transcriptHits(text, terms, lesson) {
-  const tl = terms.map((t) => t.toLowerCase());
+// 逐字稿正文裡符合搜尋（findQuery）的行：回傳第一處的秒數與那一行，加上總共幾處（courseSearch 的逐行規則）
+function transcriptHits(text, fq, lesson) {
   const lines = LearnText.splitlines(text || '');
   const start = (lesson.transcript && lesson.transcript.body_start_line) || 1;
   let t = null, first = null, n = 0;
@@ -1422,8 +1422,7 @@ function transcriptHits(text, terms, lesson) {
     const m = STAMP_RE.exec(lines[i - 1]);
     if (m) t = (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]);
     if (i < start) continue;
-    const low = lines[i - 1].toLowerCase();
-    if (!tl.every((x) => low.includes(x))) continue;
+    if (!fq.hits(lines[i - 1].toLowerCase())) continue;
     n++;
     if (!first) first = { t: t || 0, text: lines[i - 1].replace(STAMP_RE, '') };
   }

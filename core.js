@@ -206,6 +206,29 @@ async function unlock() {
 // 其他模組在上鎖／解鎖時要做的事（例：雲端硬碟模組清掉記憶體裡解密過的檔名快取；登入回來後接回原頁）
 const LOCK_HOOKS = [];
 const UNLOCK_HOOKS = [];
+/* ── 搜尋的共用規則：空白＝且、-詞＝排除、或（也可以打 |）＝有一個就算 ──
+   plain＝減號開頭也不算排除的詞（查帳的「-80」是金額）。單獨一個減號當作還沒打完，不理它。
+   groups＝每組至少要有一個；no＝都不能有；words＝要標示的詞。has／bars／hits 收小寫文字，也可以換成自己的比對 */
+function findQuery(q, plain) {
+  const s = String(q || '').toLowerCase().trim().replace(/\s+或(?=\s|$)/g, '|').replace(/\s*\|[\s|]*/g, '|');
+  const groups = [], no = [];
+  for (const w of s.split(/\s+/)) {
+    const not = /^[-−－]/.test(w) && !(plain && plain.test(w));
+    const alts = (not ? w.slice(1) : w).split('|').filter((x) => x && !/^[-−－]$/.test(x));
+    if (not) no.push(...alts); else if (alts.length) groups.push(alts);
+  }
+  const at = (x) => (typeof x === 'function' ? x : (w) => x.includes(w));
+  const has = (x) => groups.every((g) => g.some(at(x))), bars = (x) => no.some(at(x));
+  return { groups, no, words: groups.flat(), any: groups.length + no.length > 0, has, bars, hits: (x) => has(x) && !bars(x) };
+}
+// 搜尋框＋寫法提示：點進空白的框才出現，開始打字就消失（app.css .find-tip），浮在下面，版面不動
+const FIND_TIP = '空白＝且　-詞＝排除　或＝其一';
+function findTip(input, text = FIND_TIP) {
+  if (!input.placeholder) input.placeholder = ' ';
+  input.setAttribute('aria-description', text);
+  return h('span', { class: 'find-tip', 'aria-hidden': 'true' }, text);
+}
+const findBox = (input) => h('div', { class: 'find-wrap' }, input, findTip(input));
 /* ── App 自己的提示框（不用瀏覽器的 confirm／prompt）：確認回傳 true，輸入回傳文字，取消回傳 null ── */
 function askBox(text, { ok = '好', danger = false, input = null } = {}) {
   return new Promise((resolve) => {
