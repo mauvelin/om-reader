@@ -394,7 +394,7 @@ async function viewHome() {
       tiles.push([dyeRank(dyeOf(d.ar)), areaColor(h('a', { class: 'area-link', href: pageHref(d.p), title: m[3].replace(/^[●○⊡]\s*/, '') || null }, m[1].trim()), d)]);
     }
     tiles.sort((a, b) => a[0] - b[0]);   // 同色的維持頁面裡原本的先後
-    if (tiles.length) kids.push(secTitle('領域地圖'), h('div', { class: 'areas' }, tiles.map((t) => t[1])));
+    if (tiles.length) kids.push(secTitle('領域地圖', '#/browse', '全部分類'), h('div', { class: 'areas' }, tiles.map((t) => t[1])));
   }
   // 最近新增
   const skip = new Set(ui.recent_exclude || []);
@@ -402,7 +402,8 @@ async function viewHome() {
     .sort((a, b) => String(b.d).localeCompare(String(a.d))).slice(0, 12);
   const changed = cat.docs.filter((d) => d.m && d.s != null && !skip.has(d.l)).sort((a, b) => String(b.m).localeCompare(String(a.m)));
   if (changed.length) kids.push(secTitle(`最近更新（${changed[0].m}）`), listOf(changed.slice(0, 12).map((d) => itemLink(d))));
-  kids.push(secTitle('最近新增'), listOf(recent.map((d) => itemLink(d))));
+  const mapped = kids.some((k) => k && k.querySelector && k.querySelector('a[href="#/browse"]'));
+  kids.push(mapped ? secTitle('最近新增') : secTitle('最近新增', '#/browse', '全部分類'), listOf(recent.map((d) => itemLink(d))));
   if (st.syncedAt) kids.push(h('p', { class: 'muted more' }, `資料版本 ${String(cat.source_commit || '').slice(0, 7)}・同步於 ${new Date(st.syncedAt).toLocaleString('zh-TW', { dateStyle: 'medium', timeStyle: 'short' })}`));
   setView(...kids);
 }

@@ -114,8 +114,8 @@ function dyHead(day, base) {
       day === today ? null : h('button', { type: 'button', class: 'btn quiet', onclick: () => go(today) }, '今天'),
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': '後一天', disabled: day >= today, onclick: () => go(dyShift(day, 1)) }, svgIcon('chev'))));
 }
-const dySeg = (on) => h('nav', { class: 'dy-seg', 'aria-label': '日記、記帳與查帳' },
-  [['today', '日記'], ['money', '記帳'], ['ledger', '查帳']].map(([k, t]) => h('a', { href: '#/' + k, class: 'filter', 'aria-current': k === on ? 'page' : null }, t)));
+const dySeg = (on) => h('nav', { class: 'dy-seg', 'aria-label': '記帳與查帳' },
+  [['money', '記帳'], ['ledger', '查帳']].map(([k, t]) => h('a', { href: '#/' + k, class: 'filter', 'aria-current': k === on ? 'page' : null }, t)));
 const dyParam = (qs, k) => new URLSearchParams(qs || '').get(k) || '';
 function dyDayOf(qs) { const d = dyParam(qs, 'd'); return DY_DAY.test(d) && dyDay(dyDate(d)) === d && d <= dyShift(dyDay(), 1) ? d : dyDay(); }
 
@@ -287,7 +287,7 @@ async function viewToday(qs) {
     const jots = dyList((e) => e.kind === 'jot' && e.day === day).sort((a, b) => Date.parse(a.e.created_at) - Date.parse(b.e.created_at));
     // 凌晨 4 點前的複盤算前一天的
     const rday = day === today && new Date().getHours() < 4 ? dyShift(day, -1) : day;
-    root.replaceChildren(dySeg('today'), dyHead(day, 'today'), dyElsewhere((e) => e.kind !== 'expense' && (e.day === day || (e.kind === 'review' && e.day === rday))), h('div', { class: 'dy-new' }, t, h('div', { class: 'row' }, save), out), dySyncLine(),
+    root.replaceChildren(dyHead(day, 'today'), dyElsewhere((e) => e.kind !== 'expense' && (e.day === day || (e.kind === 'review' && e.day === rday))), h('div', { class: 'dy-new' }, t, h('div', { class: 'row' }, save), out), dySyncLine(),
       ...(jots.length ? [h('ol', { class: 'dy-jots' }, jots.map(dyJot))] : []),
       ...dyReview(rday), ...dyDaily(day));
   };

@@ -122,7 +122,8 @@ main {
   max-width: var(--w-prose); margin: 0 auto; outline: none;
   padding: var(--sp-5) max(var(--sp-4), env(safe-area-inset-right)) calc(80px + env(safe-area-inset-bottom)) max(var(--sp-4), env(safe-area-inset-left));
 }
-body.locked .tabs, body.locked .qform, body.locked #back { visibility: hidden; }
+#sync[aria-current="page"] { color: var(--accent); }
+body.locked .tabs, body.locked .qform, body.locked #back, body.locked #sync { visibility: hidden; }
 
 /* ── 標題與區塊 ── */
 h1 { font-size: var(--fs-page); line-height: 1.35; margin: 0 0 var(--sp-2); font-weight: var(--fw-strong); }

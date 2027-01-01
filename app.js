@@ -279,26 +279,26 @@ $('#qform').addEventListener('submit', (e) => {
 let navDepth = 0;
 window.addEventListener('hashchange', () => { navDepth++; route(); });
 function updateChrome(hash, locked) {
-  const deep = /^#\/(p|l|s|c|course|lesson|practice\/item|video|account)\/|^#\/(history|videos|diary)/.test(hash);
+  const deep = /^#\/(p|l|s|c|course|lesson|practice\/item|video|account)\/|^#\/(history|videos|diary|browse|settings)/.test(hash);
   $('#back').hidden = locked || !deep || navDepth === 0;
   $('#brand').hidden = !$('#back').hidden;
-  // 課程頁、講次頁算「課程」分頁（分類裡的 self/resources 是資料夾，算分類）；看過從首頁進，算首頁
+  // 課程頁、講次頁算「課程」分頁；分類、看過從首頁進，算首頁；同步在頂列右邊
   const tab = hash.startsWith('#/courses') || hash.startsWith('#/c/') || hash.startsWith('#/course/') || hash.startsWith('#/lesson/') || hash.startsWith('#/video') ? 'courses'
-    : hash.startsWith('#/browse') || hash.startsWith('#/l/') ? 'browse'
     : hash.startsWith('#/practice') ? 'practice'
-    : /^#\/(today|money|diary|account|ledger)/.test(hash) ? 'today'
+    : /^#\/(today|diary)/.test(hash) ? 'today'
+    : /^#\/(money|account|ledger)/.test(hash) ? 'money'
     : hash.startsWith('#/history') ? 'home'
       : hash.startsWith('#/settings') ? 'settings'
         : hash.startsWith('#/p/') || hash.startsWith('#/s/') ? null : 'home';
-  document.querySelectorAll('.tabs a').forEach((a) => {
-    if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  document.querySelectorAll('.tabs a, #sync').forEach((a) => {
+    if ((a.dataset.tab || 'settings') === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   curTab = tab;
   if (!locked && tab && TAB_MEMORY.has(tab)) tabLast[tab] = hash;
 }
 // 分頁記住上次停在哪一頁（點「課程」回不到正在聽的那一講）：從別的分頁點回來，回到上次那頁；
 // 已經在這個分頁時再點一次，才回到分頁的首頁（iPhone App 的分頁習慣）。只記在記憶體，重開 App 從首頁開始
-const TAB_MEMORY = new Set(['browse', 'courses', 'practice']);
+const TAB_MEMORY = new Set(['courses', 'practice']);
 const tabLast = {};
 let curTab = null;
 document.querySelectorAll('.tabs a').forEach((a) => a.addEventListener('click', (e) => {
