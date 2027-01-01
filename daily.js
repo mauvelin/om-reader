@@ -216,7 +216,7 @@ function dyDaily(day) {
       const had = Array.isArray(val) ? val : [];
       const say = hide ? '顯示' : had.length ? dyPicked(f, had) : val === true ? '有' : '選一下';
       const b = h('button', { type: 'button', class: 'dy-open' + (val && !hide ? '' : ' empty'), 'aria-label': `${f.label}：${say}` }, h('span', { class: 'dy-text' }, say));
-      // 點開列出全部選項，點一下就存；「收起」只是收起來
+      // 點開列出選項，點一下就存；「收起」只是收起來。有設 top 就先列前幾個（和已經選的），其餘按「更多」
       const open = () => {
         const on = new Set(had);
         const opts = (f.options || []).slice();
@@ -236,6 +236,11 @@ function dyDaily(day) {
           });
           return c;
         }));
+        const rest = f.top > 0 ? [...box.children].filter((c, i) => i >= f.top && !on.has(opts[i].id)) : [];
+        if (rest.length) {
+          for (const c of rest) c.hidden = true;
+          box.append(h('button', { type: 'button', class: 'btn quiet', 'aria-expanded': 'false', onclick: (ev) => { for (const c of rest) c.hidden = false; ev.currentTarget.remove(); rest[0].focus({ preventScroll: true }); } }, '更多'));
+        }
         row.classList.add('dy-edit');
         row.replaceChildren(name, h('div', { class: 'dy-write' }, box, h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: async () => { await job; row.classList.remove('dy-edit'); dyRefresh(); } }, '收起'))));
       };
