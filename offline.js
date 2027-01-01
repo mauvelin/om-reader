@@ -306,7 +306,7 @@ function offButton(spec, onChange, opts = {}) {
     const label = !e ? `下載到 ${DEV_KIND}` : e.state === 'done' ? '已下載' : e.state === 'paused' ? (e.done ? `繼續下載（${offPct(e)}%）` : `下載到 ${DEV_KIND}`) : e.state === 'queued' ? '排隊等下載' : `下載中 ${offPct(e)}%`;
     if (opts.icons) {
       const st = !e ? 'none' : e.state === 'paused' && !e.done ? 'none' : e.state;
-      btn.replaceChildren(...(st === 'none' ? [svgIcon('download')] : st === 'done' ? [svgIcon('downloaded')] : st === 'queued' ? [svgIcon('clock')]
+      btn.replaceChildren(...(st === 'none' ? [svgIcon('download')] : st === 'done' ? [svgIcon('downloaded')] : st === 'queued' ? [svgIcon('wait')]
         : st === 'paused' ? [h('span', { class: 'off-pct paused' }, `${offPct(e)}%`)] : [h('span', { class: 'off-pct' }, `${offPct(e)}%`)]));   // 暫停＝灰色百分比，下載中＝強調色
     } else {
       btn.textContent = !e ? '下載' : e.state === 'done' ? (short ? '✓' : '✓ 已下載') : e.state === 'paused' ? (e.done ? (short ? '繼續' : `繼續 ${offPct(e)}%`) : '下載') : e.state === 'queued' ? (short ? '排隊' : '排隊中') : (short ? `${offPct(e)}%` : `下載 ${offPct(e)}%`);

@@ -618,7 +618,7 @@ li.choice .row { margin: 0; }
 .p-bar::-webkit-scrollbar { display: none; }
 .p-bar .btn.jump { flex: none; }
 .p-bar .btn.jump.on { background: var(--sel-bg); border-color: var(--sel-line); }
-.p-bar .btn.icon-only { padding: 4px 9px; }
+.p-bar .btn.icon-only { min-width: var(--hit); padding: 4px 9px; }
 .p-bar .btn.icon-only .i { width: 18px; height: 18px; }
 .p-bar .btn.icon-only.on .i { color: var(--fg); }
 .p-bar .btn.icon-only[aria-label="只看最愛"].on .i { color: var(--ink-apricot); fill: currentColor; }
@@ -891,7 +891,7 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
 :is(.lesson-ctl, .p-bar, .p-count, .head-row, .ctools, .ctool-slot, .chapter-head, .src-row, .lesson-right > .seg-tabs) :is(.btn, .filter, label.check), .p-tick, .crumb a { position: relative; }
 .crumb a { display: inline-block; }
 .crumb a::after { content: ""; position: absolute; inset: -12px -10px; }
-:is(.lesson-ctl, .p-bar, .p-count, .head-row, .ctools, .ctool-slot, .chapter-head, .src-row, .lesson-right > .seg-tabs) :is(.btn, .filter, label.check)::after { content: ""; position: absolute; inset: -4px 0; }
+:is(.lesson-ctl, .p-bar, .p-count, .head-row, .ctools, .ctool-slot, .chapter-head, .src-row, .lesson-right > .seg-tabs) :is(.btn, .filter, label.check)::after { content: ""; position: absolute; inset: -5px 0; }
 .chapter-head .btn.ch-btn::after { inset: -6px 0; }
 .p-tick::after { content: ""; position: absolute; inset: -7px 0; }
 .p-bar { padding-top: 4px; padding-bottom: 4px; }
@@ -932,7 +932,8 @@ dialog.ask:has(input) { margin: 18vh auto auto; }   /* 有輸入框：放上面�
 /* 首頁：不用卡片和分隔線，靠間距與粗細分層；顏色只在圖示與色點 */
 .home .sec-title { border-bottom: 0; padding-bottom: 0; margin-bottom: var(--sp-1); align-items: center; }
 .home > section:first-of-type .sec-title { margin-top: 0; }
-.home .sec-title > a { display: inline-flex; align-items: center; min-height: var(--hit); margin: -12px 0; padding-left: var(--sp-4); }
+:is(.home, .daily) .sec-title > a { display: inline-flex; align-items: center; justify-content: flex-end; min-width: var(--hit); min-height: var(--hit); margin: -12px 0; padding-left: var(--sp-4); }
+a.tap { display: inline-flex; align-items: center; min-height: var(--hit); }
 .hm-list { list-style: none; margin: 0; padding: 0; }
 .hm-row { display: flex; gap: var(--sp-3); min-height: var(--hit); padding: var(--sp-2) 0; color: var(--fg); text-decoration: none; }
 .hm-row:active, .hm-card:active { background: var(--chip); }
@@ -1068,3 +1069,8 @@ body.away .daily { opacity: 0; }   /* 切到別的 App：縮圖看不到內容�
 /* 最窄的手機：頂列搜尋框的提示字剛好放得下；別的框放不下就用刪節號 */
 input:placeholder-shown { text-overflow: ellipsis; }
 @media (max-width: 340px) { .qform input { padding-left: 33px; padding-right: 4px; } }
+.ms-bars i.over { position: relative; width: calc(100% - 12px) !important; }
+.ms-bars i.over::after { content: "›"; position: absolute; left: calc(100% + 4px); top: 50%; transform: translateY(-54%); font-size: 15px; line-height: 1; font-style: normal; color: var(--muted); }
+/* 課程的搜尋框：右邊有搜尋鈕 */
+.has-go .csearch { padding-right: 46px; }
+.has-go .csearch-go { position: absolute; right: 1px; top: 50%; transform: translateY(-50%); color: var(--muted); }

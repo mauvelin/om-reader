@@ -102,14 +102,16 @@ async function viewPractice(qs) {
   if (!data) {
     return setView(head, h('p', { class: 'muted' }, '還沒有練習資料。'), h('a', { class: 'btn primary', href: '#/settings' }, '去更新'));
   }
-  let view = new URLSearchParams(qs || '').get('view') || pstore('om-practice-view') || 'videos';
+  const ask = new URLSearchParams(qs || '').get('q') || '';   // 從頂端搜尋帶過來的字：只用這一次，不存進篩選
+  if (routeMoved && !navAgain) dyKept.delete('#/practice');
+  let view = ask ? 'videos' : new URLSearchParams(qs || '').get('view') || pstore('om-practice-view') || 'videos';
   if (!['videos', 'lists', 'log'].includes(view)) view = 'videos';
   const pane = h('div', { class: 'tab-pane' });
   const show = (k) => {
     view = k;
-    pstore('om-practice-view', k);
+    if (!ask) pstore('om-practice-view', k);
     setQs('view', k === 'videos' ? null : k);
-    pane.replaceChildren(k === 'videos' ? practiceVideos(data) : k === 'lists' ? practiceListsPane() : practiceLogView(data));
+    pane.replaceChildren(k === 'videos' ? practiceVideos(data, ask) : k === 'lists' ? practiceListsPane() : practiceLogView(data));
   };
   setView(head, tabBar([['videos', `影片（${data.items.length}）`], ['lists', `清單（${data.lists.length}）`], ['log', '紀錄']], view, show), pane);
   show(view);
@@ -140,9 +142,11 @@ function practiceSorted(rows, key) {
     return (dir === 'asc' ? a[1] - b[1] : b[1] - a[1]) || a[2] - b[2];
   }).map((x) => x[0]);
 }
-function practiceVideos(data) {
-  const st = Object.assign({ q: '', minutes: '', energy: [], levels: [], styles: [], fav: false, audio: false, sort: '' }, pstore('om-practice-filters') || {});
-  const save = () => pstore('om-practice-filters', st);
+const P_PAGE = 40;
+function practiceVideos(data, ask) {
+  const st = Object.assign({ q: '', minutes: '', energy: [], levels: [], styles: [], fav: false, audio: false, sort: '' }, ask ? { q: ask } : pstore('om-practice-filters') || {});
+  const keep = dyKeep('#/practice', { limit: P_PAGE });   // 列到第幾支：返回時還在
+  const save = () => { keep.limit = P_PAGE; if (!ask) pstore('om-practice-filters', st); };
   const styles = (data.style_order || []).filter((x) => data.items.some((i) => i.style === x))
     .concat([...new Set(data.items.map((i) => i.style).filter(Boolean))].filter((x) => !(data.style_order || []).includes(x)));
   const chip = (label, on, onclick, extra) => h('button', { type: 'button', class: 'filter', 'aria-pressed': String(!!on), onclick }, extra || null, label);
@@ -192,16 +196,19 @@ function practiceVideos(data) {
     count.textContent = any ? `${current.length}/${data.items.length}` : String(data.items.length);
     clear.hidden = !any;
     start.hidden = any;
-    const rows = current, first = rows.slice(0, 40);   // 先畫看得到的，其餘下一刻再補：打開和打字篩選都不用等幾百支
-    if (rows.length > first.length) setTimeout(() => { if (current === rows) list.append(...rows.slice(first.length).map((r) => practiceRow(r))); }, 30);
-    list.replaceChildren(...(first.length ? first.map((r) => practiceRow(r)) : [h('li', { class: 'muted' }, '沒有符合的影片。試著拿掉一兩個條件，或按「清除」。')]));
+    const rows = current.slice(0, keep.limit);
+    list.replaceChildren(...(rows.length ? rows.map((r) => practiceRow(r)) : [h('li', { class: 'muted' }, '沒有符合的影片。試著拿掉一兩個條件，或按「清除」。')]));
+    more.hidden = current.length <= keep.limit;
     random.disabled = !current.length;
   };
+  const grow = (n) => { const from = list.children.length; keep.limit = n; list.append(...current.slice(from, n).map((r) => practiceRow(r))); more.hidden = current.length <= n; };
+  const more = h('button', { type: 'button', class: 'btn more', onclick: () => grow(keep.limit + P_PAGE) }, '看更多', svgIcon('down'));
   let typing;
   q.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => { st.q = q.value; save(); paint(); }, 150); });
   random.addEventListener('click', () => {
     if (!current.length) return;
-    const pick = current[Math.floor(Math.random() * current.length)];
+    const at = Math.floor(Math.random() * current.length), pick = current[at];
+    if (at >= keep.limit) grow(Math.ceil((at + 1) / P_PAGE) * P_PAGE);   // 選到還沒列出來的：先列到那裡
     const el = list.querySelector(`[data-id="${CSS.escape(pick.id)}"]`);
     list.querySelectorAll('.flash').forEach((x) => x.classList.remove('flash'));
     if (el) { el.classList.add('flash'); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
@@ -213,7 +220,7 @@ function practiceVideos(data) {
   sort.value = st.sort;
   sort.addEventListener('change', () => { st.sort = sort.value; sort.classList.toggle('on', !!st.sort); save(); paint(); });
   paint();
-  return h('div', null, findBox(q), filters, start, h('div', { class: 'p-count' }, count, random, clear, sort), list);
+  return h('div', null, findBox(q), filters, start, h('div', { class: 'p-count' }, count, random, clear, sort), list, more);
 }
 // 影片頁的開頭：練到一半的清單（接下一支）、自己排的清單，以及最近練過的三支
 function practiceStart(data) {

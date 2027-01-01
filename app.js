@@ -330,7 +330,7 @@ function updateChrome(hash, locked) {
     if ((a.dataset.tab || 'settings') === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   curTab = tab;
-  if (!locked && tab && TAB_MEMORY.has(tab)) tabLast[tab] = hash;
+  if (!locked && tab && TAB_MEMORY.has(tab) && !/[?&]q=/.test(hash)) tabLast[tab] = hash;   // 帶著搜尋字來的只看這一次
 }
 // 分頁記住上次停在哪一頁（點「課程」回不到正在聽的那一講）：從別的分頁點回來，回到上次那頁；
 // 已經在這個分頁時再點一次，才回到分頁的首頁（iPhone App 的分頁習慣）。只記在記憶體

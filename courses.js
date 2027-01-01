@@ -333,7 +333,7 @@ async function viewCourses(cat, lane) {
     kids.push(h('p', { class: 'muted' }, '登入 Google 後，會依主題分組，並顯示開課單位與概念。'));
   }
   if (loose.length) kids.push(h('details', { class: 'aux' }, h('summary', null, `不屬於任何課程（${loose.length}）`), listOf(loose.map((d) => itemLink(d)))));
-  kids.push(h('p', { class: 'muted more' }, h('a', { href: '#/l/' + enc(lane) }, '改看原本的資料夾')));
+  kids.push(h('p', { class: 'muted more' }, h('a', { class: 'tap', href: '#/l/' + enc(lane) }, '改看原本的資料夾')));
   setView(...kids);
 }
 // 舊網址 #/c/<序號>：換成課程 ID
@@ -1272,7 +1272,11 @@ function courseSearchBox(only) {
   input.addEventListener('search', go);
   // 結果要在還原位置之前就在畫面上，不然插進來會把位置推走
   if (was) { input.value = was.q; if (!was.done) go(); }
-  return h('div', { class: 'csearch-box' }, findBox(input), out);
+  // 要讀很多逐字稿，不能邊打邊找：框裡放搜尋鈕，看得出要按
+  const box = findBox(input);
+  box.classList.add('has-go');
+  box.append(h('button', { type: 'button', class: 'icon-btn csearch-go', 'aria-label': '搜尋', onclick: () => { input.blur(); go(); } }, svgIcon('search')));
+  return h('div', { class: 'csearch-box' }, box, out);
 }
 
 // LearnText.renderMarkdown 回傳字串；renderTranscript 回傳 {html}

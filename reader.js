@@ -388,6 +388,8 @@ async function homeResume(cat, pinned) {
   for (const r of rows) { if (pick.size >= 4) break; pick.add(r); }
   return [...pick].sort((a, b) => b.at - a.at).map((r) => r.home());
 }
+// 是內容（原始筆記、個人、wiki），不是程式、報告、說明文件
+const isContent = (d) => /^(raw|self|wiki)(\/|$)/.test(d.l) && !isAux(d);
 async function viewHome() {
   const cat = await catalog();
   if (!cat) return emptyState();
@@ -419,7 +421,7 @@ async function viewHome() {
   }
   // 新筆記：只列內容（原始筆記、個人、wiki），不列程式、報告和沒填日期的範本
   const skip = new Set(ui.recent_exclude || []);
-  const fresh = cat.docs.filter((d) => /^(raw|self|wiki)(\/|$)/.test(d.l) && /^\d{4}-/.test(d.d || '') && d.p.endsWith('.md') && !skip.has(d.l) && !isAux(d))
+  const fresh = cat.docs.filter((d) => isContent(d) && !skip.has(d.l) && /^\d{4}-/.test(d.d || '') && d.p.endsWith('.md'))
     .sort((a, b) => String(b.d).localeCompare(String(a.d))).slice(0, 6);
   if (fresh.length) sec('新筆記', '#/l/' + enc('raw'), '全部', list(fresh.map((d) =>
     homeRow(pageHref(d.p), null, docTitle(d), [d.ar, `${Number(d.d.slice(5, 7))}/${Number(d.d.slice(8, 10))}`, d.l === 'raw' ? '' : laneName(d.l)].filter(Boolean).join('・'), d.ar))));
@@ -1145,18 +1147,17 @@ function htmlLink(href, from) {
 
 // 全站搜尋也找課程（課名）與練習（標題、風格、老師、系列、摘要、標籤；練習目錄的同一套欄位）：
 // 每個詞都要出現；各最多 10 筆，帶〔課程〕〔練習〕小標籤
-async function searchCoursesPractice(fq) {
+async function searchCoursesPractice(fq, q) {
   const out = [];
   const has = (parts) => { return fq.hits(parts.filter(Boolean).join(' ').toLowerCase()); };
   const tag = (label) => h('span', { class: 'kind-tag' }, label);
   const ci = typeof courseIndex === 'function' ? await courseIndex().catch(() => null) : null;
   if (ci) {
     const cs = ci.list.filter((c) => has([c.title, c.project, ...(c.series || [])]));
-    for (const c of cs.slice(0, 10)) {
-      out.push(h('li', null, areaColor(h('a', { class: 'item', href: '#/course/' + encodeURIComponent(c.id) },
-        h('span', { class: 't' }, c.title, tag('課程')), h('span', { class: 'm' }, [c.category, `${c.lessons.length} 講`].filter(Boolean).join('　'))), null, c.category)));
-    }
-    if (cs.length > 10) out.push(h('li', { class: 'muted more' }, `另有 ${cs.length - 10} 門課符合，到「課程」分頁搜尋。`));
+    const row = (c) => h('li', null, areaColor(h('a', { class: 'item', href: '#/course/' + encodeURIComponent(c.id) },
+      h('span', { class: 't' }, c.title, tag('課程')), h('span', { class: 'm' }, [c.category, `${c.lessons.length} 講`].filter(Boolean).join('　'))), null, c.category));
+    out.push(...cs.slice(0, 10).map(row));
+    if (cs.length > 10) out.push(h('li', { class: 'more' }, h('button', { type: 'button', class: 'btn quiet', onclick: (e) => e.currentTarget.parentNode.replaceWith(...cs.slice(10).map(row)) }, `另有 ${cs.length - 10} 門課`, svgIcon('down'))));
   }
   const pd = typeof practiceData === 'function' ? await practiceData().catch(() => null) : null;
   if (pd) {
@@ -1166,7 +1167,7 @@ async function searchCoursesPractice(fq) {
         h('span', { class: 't' }, r.title, tag('練習')),
         h('span', { class: 'm' }, [r.style, r.teacher, r.duration_min != null ? `${r.duration_min} 分鐘` : ''].filter(Boolean).join('　')))));
     }
-    if (ps.length > 10) out.push(h('li', { class: 'muted more' }, `另有 ${ps.length - 10} 支練習符合，到「練習」分頁搜尋。`));
+    if (ps.length > 10) out.push(h('li', { class: 'more' }, h('a', { class: 'btn quiet', href: '#/practice?q=' + encodeURIComponent(q) }, `練習 ${ps.length.toLocaleString('en-US')}`, svgIcon('chev'))));
   }
   return out;
 }
@@ -1182,10 +1183,11 @@ async function viewSearch(q) {
     return setView(h('h1', null, '搜尋'), h('p', { class: 'empty-box' }, '請輸入至少兩個字。', h('br'), FIND_TIP));
   }
   const ql = q.trim().toLowerCase();
-  const rank = (d) => { const t = docTitle(d).toLowerCase(); return t === ql ? 0 : fq.has(t) ? 1 : 2; };
+  // 程式、報告、說明文件排最後；名稱剛好就是這個字的例外
+  const rank = (d) => { const t = docTitle(d).toLowerCase(); return t === ql ? 0 : (isContent(d) ? 0 : 2) + (fq.has(t) ? 1 : 2); };
   const cands = paths.map((p) => cat.byPath.get(p)).filter(Boolean);
   cands.sort((a, b) => rank(a) - rank(b) || String(b.d || '').localeCompare(String(a.d || '')));
-  const extra = [...(toks.length ? await searchCoursesPractice(fq) : []), ...own];   // 課程與練習（不在全文索引裡）：列在最上面、帶小標籤
+  const extra = [...(toks.length ? await searchCoursesPractice(fq, q) : []), ...own];   // 課程與練習（不在全文索引裡）：列在最上面、帶小標籤
   if (!cands.length && !extra.length) return setView(h('h1', null, `「${q}」`), h('p', { class: 'empty-box' }, '沒有找到。'));
   const laneCountsQ = new Map();
   for (const d of cands) laneCountsQ.set(d.l, (laneCountsQ.get(d.l) || 0) + 1);
@@ -1212,7 +1214,7 @@ async function viewSearch(q) {
       const hit = lx ? transcriptHits(text, fq, lx.lesson) : null;
       list.append(hit ? lessonHitLink(lx, hit, terms) : itemLink(d, sn ? h('span', { class: 'snip' }, ...sn) : null, { q: terms.join(' ') }));
     }
-    info.textContent = `${state.shown + (state.lane ? 0 : extra.filter((x) => !x.classList.contains('more')).length)} 則${state.cursor < all.length ? `・還有 ${all.length - state.cursor} 則待比對` : ''}`;
+    info.textContent = `${state.cursor < all.length ? '先列 ' : ''}${state.shown + (state.lane ? 0 : extra.filter((x) => !x.classList.contains('more')).length)} 則`;
     if (!state.shown && state.cursor >= all.length && (state.lane || !extra.length)) list.replaceChildren(h('li', { class: 'empty' }, '沒有找到。'));
     more.hidden = state.cursor >= all.length;
   };
