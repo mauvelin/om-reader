@@ -871,3 +871,26 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
 .dy-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 12; display: flex; align-items: center; gap: var(--sp-2);
   padding: 2px var(--sp-2) 2px var(--sp-4); min-height: var(--hit); background: var(--card); border: 1px solid var(--line2); box-shadow: var(--shadow-card); font-size: var(--fs-chip); white-space: nowrap; }
 .dy-toast .btn { color: var(--accent); }
+
+/* 查帳：帳戶餘額、進出、消費紀錄（ledger.js） */
+.dy-seg .filter { flex: 1 1 0; min-width: 0; }
+.lg-h1 { margin: 0; }
+.lg-accs { list-style: none; margin: 0; padding: 0; }
+.lg-accs li + li, .lg-row + .lg-row { border-top: 1px solid var(--line); }
+.lg-acc, .lg-row { display: flex; align-items: baseline; gap: var(--sp-3); min-height: var(--hit); padding: var(--sp-2) 0; }
+.lg-acc { color: var(--fg); text-decoration: none; }
+.lg-acc:active { background: var(--chip); }
+.lg-acc .dy-num, .lg-row .dy-num, .lg-bal { text-align: right; font-variant-numeric: tabular-nums; }
+.lg-row .dy-num .m { display: block; font-size: var(--fs-label); font-weight: var(--fw-regular); color: var(--muted); line-height: var(--lh-ui); }
+.lg-cur { margin-right: 6px; font-size: var(--fs-label); font-weight: var(--fw-regular); color: var(--muted); }
+.lg-bal { margin: 0 0 var(--sp-4); text-align: left; font-size: 32px; font-weight: var(--fw-strong); line-height: 1.3; overflow-wrap: anywhere; }
+.lg-note { margin: 0 0 var(--sp-1, 4px); font-size: var(--fs-label); }
+.lg-report { margin: var(--sp-5) 0 0; }
+.lg-asof { margin: var(--sp-5) 0 0; font-size: var(--fs-label); }
+.lg-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); margin: var(--sp-3) 0 0; }
+.lg-filters select { width: 100%; min-height: var(--hit); padding: 8px 10px; font: inherit; font-size: 16px; color: var(--fg); background: var(--card); border: 1px solid var(--field-line); border-radius: 0; text-overflow: ellipsis; }
+.lg-filters select:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+.lg-filters select:focus-visible { outline: none; border-color: var(--accent); }
+.lg-sum { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--hit); margin: var(--sp-3) 0 0; }
+.lg-total { flex: 1; min-width: 0; font-weight: var(--fw-strong); font-variant-numeric: tabular-nums; }
+.dy-head .dy-reveal, .lg-sum .dy-reveal { margin-right: calc(-1 * var(--sp-2)); padding: 0 var(--sp-2); }

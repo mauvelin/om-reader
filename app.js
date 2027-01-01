@@ -259,6 +259,9 @@ async function route() {
     else if (hash.startsWith('#/s/')) await viewSearch(decodeURIComponent(hash.slice(4)));
     else if (hash.startsWith('#/today')) await viewToday(hash.split('?')[1] || '');
     else if (hash.startsWith('#/money')) await viewMoney(hash.split('?')[1] || '');
+    else if (hash.startsWith('#/accounts')) await viewAccounts();
+    else if (hash.startsWith('#/account/')) await viewAccount(hash.slice(10));
+    else if (hash.startsWith('#/ledger')) await viewLedger();
     else if (hash.startsWith('#/diary')) await viewDiary();
     else if (hash.startsWith('#/settings')) await viewSettings();
     else await viewHome();
@@ -276,14 +279,14 @@ $('#qform').addEventListener('submit', (e) => {
 let navDepth = 0;
 window.addEventListener('hashchange', () => { navDepth++; route(); });
 function updateChrome(hash, locked) {
-  const deep = /^#\/(p|l|s|c|course|lesson|practice\/item|video)\/|^#\/(history|videos|diary)/.test(hash);
+  const deep = /^#\/(p|l|s|c|course|lesson|practice\/item|video|account)\/|^#\/(history|videos|diary)/.test(hash);
   $('#back').hidden = locked || !deep || navDepth === 0;
   $('#brand').hidden = !$('#back').hidden;
   // 課程頁、講次頁算「課程」分頁（分類裡的 self/resources 是資料夾，算分類）；看過從首頁進，算首頁
   const tab = hash.startsWith('#/courses') || hash.startsWith('#/c/') || hash.startsWith('#/course/') || hash.startsWith('#/lesson/') || hash.startsWith('#/video') ? 'courses'
     : hash.startsWith('#/browse') || hash.startsWith('#/l/') ? 'browse'
     : hash.startsWith('#/practice') ? 'practice'
-    : /^#\/(today|money|diary)/.test(hash) ? 'today'
+    : /^#\/(today|money|diary|account|ledger)/.test(hash) ? 'today'
     : hash.startsWith('#/history') ? 'home'
       : hash.startsWith('#/settings') ? 'settings'
         : hash.startsWith('#/p/') || hash.startsWith('#/s/') ? null : 'home';

@@ -12,7 +12,7 @@ const DY_MASK = '••••';
 let dyShown = false;
 let dyUndo = null;
 LOCK_HOOKS.push(() => { dyShown = false; const t = $('.dy-toast'); if (t) t.remove(); });
-window.addEventListener('hashchange', () => { dyShown = false; const t = $('.dy-toast'); if (t) t.remove(); });
+window.addEventListener('hashchange', (ev) => { if (![ev.oldURL, ev.newURL].every((u) => /#\/accounts?(\/|$)/.test(u))) dyShown = false; const t = $('.dy-toast'); if (t) t.remove(); });
 // 切到別的 App 就遮回去（App 切換畫面會留一張縮圖），回來要再點一次
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && dyShown) { dyShown = false; dyRefresh(); } });
 
@@ -112,8 +112,8 @@ function dyHead(day, base) {
       day === today ? null : h('button', { type: 'button', class: 'btn quiet', onclick: () => go(today) }, '今天'),
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': '後一天', disabled: day >= today, onclick: () => go(dyShift(day, 1)) }, svgIcon('chev'))));
 }
-const dySeg = (on) => h('nav', { class: 'dy-seg', 'aria-label': '日記或記帳' },
-  [['today', '日記'], ['money', '記帳']].map(([k, t]) => h('a', { href: '#/' + k, class: 'filter', 'aria-current': k === on ? 'page' : null }, t)));
+const dySeg = (on) => h('nav', { class: 'dy-seg', 'aria-label': '日記、記帳與查帳' },
+  [['today', '日記'], ['money', '記帳'], ['accounts', '帳戶'], ['ledger', '交易']].map(([k, t]) => h('a', { href: '#/' + k, class: 'filter', 'aria-current': k === on ? 'page' : null }, t)));
 function dyReveal(label) {
   return h('button', { type: 'button', class: 'btn quiet dy-reveal', 'aria-pressed': String(dyShown), onclick: () => { dyShown = !dyShown; dyRefresh(); } }, dyShown ? '遮住' : label);
 }
