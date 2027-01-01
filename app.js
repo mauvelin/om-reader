@@ -157,7 +157,7 @@ async function viewSettings() {
   const lockBtn = h('button', { type: 'button', class: 'btn', onclick: () => { lockNow(); route(); } }, svgIcon('lock'), '立刻上鎖');
   const clearBtn = h('button', { type: 'button', class: 'btn quiet danger' }, `刪除${HERE} 上的全部資料`);
   clearBtn.addEventListener('click', async () => {
-    if (!confirm(`刪除${HERE} 上的全部資料、token 與開啟鎖設定？（資料 repo 不受影響，之後可以重新同步）`)) return;
+    if (!confirm(`刪除${HERE} 上的全部資料、token 與開啟鎖設定？（資料 repo 不受影響，之後可以重新同步）${await dyWipeWarning()}`)) return;
     await wipeAll();
     location.hash = '#/';
     route();
@@ -178,6 +178,7 @@ async function viewSettings() {
   setView(h('h1', null, '同步與設定'),
     secTitle('資料更新'),
     h('div', { class: 'card' }, dataLine, h('div', { class: 'row' }, checkBtn), out, choice, prog, quota, dataSet),
+    ...(await dailySection()),
     ...(await googleSection()),
     ...((await gSettings()).enabled ? await recSection() : []),
     ...(((await gSettings()).enabled || Object.keys(await offIndex()).length) ? await offSection() : []),
@@ -185,6 +186,7 @@ async function viewSettings() {
     secTitle(HERE), h('div', { class: 'card' }, info, h('div', { class: 'row' }, lockBtn, clearBtn)));
   paintDataLine();
   fillInfo();
+  if (location.hash === '#/settings?daily') $('#daily-set').scrollIntoView();
   if (syncing) watch();   // 下載途中離開又回來
   else if (SYNC_LAST && !SYNC_LAST.res.complete) showResult(SYNC_LAST.res, SYNC_LAST.plan, SYNC_LAST.textOnly);   // 不在這一頁時停掉的：說停在哪、怎麼接
 }
@@ -218,7 +220,7 @@ async function viewSetupLock() {
 async function viewLock() {
   const reset = h('button', { type: 'button', class: 'btn quiet' }, `解不開？重設${HERE}`);
   reset.addEventListener('click', async () => {
-    if (!confirm(`找不到通行金鑰或一直解不開時才用：刪除${HERE} 上的全部資料，重新設定開啟鎖、重新同步。資料 repo 不受影響。`)) return;
+    if (!confirm(`找不到通行金鑰或一直解不開時才用：刪除${HERE} 上的全部資料，重新設定開啟鎖、重新同步。資料 repo 不受影響。${await dyWipeWarning()}`)) return;
     await wipeAll(); route();
   });
   lockScreen('OM Reader', null, '用 Face ID 解鎖', unlock, reset);
@@ -255,6 +257,9 @@ async function route() {
     else if (hash.startsWith('#/lesson/')) { const [id, qs] = hash.slice(9).split('?'); await viewLesson(decodeURIComponent(id), qs); }
     else if (hash.startsWith('#/c/')) await viewCourse(+hash.slice(4));
     else if (hash.startsWith('#/s/')) await viewSearch(decodeURIComponent(hash.slice(4)));
+    else if (hash.startsWith('#/today')) await viewToday(hash.split('?')[1] || '');
+    else if (hash.startsWith('#/money')) await viewMoney(hash.split('?')[1] || '');
+    else if (hash.startsWith('#/diary')) await viewDiary();
     else if (hash.startsWith('#/settings')) await viewSettings();
     else await viewHome();
   } catch (e) {
@@ -271,13 +276,14 @@ $('#qform').addEventListener('submit', (e) => {
 let navDepth = 0;
 window.addEventListener('hashchange', () => { navDepth++; route(); });
 function updateChrome(hash, locked) {
-  const deep = /^#\/(p|l|s|c|course|lesson|practice\/item|video)\/|^#\/(history|videos)/.test(hash);
+  const deep = /^#\/(p|l|s|c|course|lesson|practice\/item|video)\/|^#\/(history|videos|diary)/.test(hash);
   $('#back').hidden = locked || !deep || navDepth === 0;
   $('#brand').hidden = !$('#back').hidden;
   // 課程頁、講次頁算「課程」分頁（分類裡的 self/resources 是資料夾，算分類）；看過從首頁進，算首頁
   const tab = hash.startsWith('#/courses') || hash.startsWith('#/c/') || hash.startsWith('#/course/') || hash.startsWith('#/lesson/') || hash.startsWith('#/video') ? 'courses'
     : hash.startsWith('#/browse') || hash.startsWith('#/l/') ? 'browse'
     : hash.startsWith('#/practice') ? 'practice'
+    : /^#\/(today|money|diary)/.test(hash) ? 'today'
     : hash.startsWith('#/history') ? 'home'
       : hash.startsWith('#/settings') ? 'settings'
         : hash.startsWith('#/p/') || hash.startsWith('#/s/') ? null : 'home';

@@ -784,3 +784,78 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
 .v-list .p-spine b { font-size: 19px; font-variant-numeric: tabular-nums; }
 .p-ctl .v-notion { display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center; border: 2px solid currentColor; font-weight: 700; font-size: 14px; line-height: 1; }
 .end-note .btn { max-width: 100%; white-space: normal; text-align: left; }
+
+/* ── 今天：日記、每天的紀錄、記帳（daily.js）：不用卡片，靠字級、間距和細線分層 ── */
+.daily textarea, .daily .field input, .daily input[type="date"] {
+  width: 100%; padding: 10px 12px; font: inherit; font-size: 16px; line-height: 1.7; color: var(--fg); background: var(--card);
+  border: 1px solid var(--field-line); border-radius: 0; -webkit-appearance: none; appearance: none; resize: none; display: block;
+}
+.daily :is(textarea, input):focus-visible { outline: none; border-color: var(--accent); }
+.daily ::placeholder { color: var(--muted); opacity: 1; }
+.dy-seg { display: flex; gap: 6px; margin-bottom: var(--sp-4); }
+.dy-seg .filter { text-decoration: none; min-width: 72px; justify-content: center; }
+.dy-seg .filter[aria-current="page"] { background: var(--sel-bg); border-color: var(--sel-line); font-weight: var(--fw-strong); }
+.dy-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.dy-date { position: relative; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--sp-2); min-width: 0; }
+.dy-date h1 { margin: 0; }
+.daily input.dy-pick { position: absolute; inset: 0; opacity: 0; cursor: pointer; padding: 0; min-height: var(--hit); }
+.dy-date:focus-within h1 { color: var(--accent); }
+.dy-step { display: flex; align-items: center; flex: none; margin-right: calc(-1 * var(--sp-2)); }
+.icon-btn:disabled { color: var(--faint); opacity: .5; cursor: default; }
+.dy-new textarea { min-height: 96px; }
+.dy-new .row, .dy-review .row { margin: var(--sp-2) 0 0; }
+.daily .status:empty, .daily [hidden] { display: none; }
+.dy-sync { margin: var(--sp-2) 0 0; }
+.dy-sync a { margin-left: var(--sp-2); }
+.dy-sync.warn { color: var(--warn); }
+.dy-jots, .dy-ledger { list-style: none; margin: var(--sp-5) 0 0; padding: 0; }
+.dy-jot + .dy-jot { border-top: 1px solid var(--line); }
+.dy-open { display: flex; gap: var(--sp-3); width: 100%; min-height: var(--hit); padding: var(--sp-2) 0; font: inherit; text-align: left; color: var(--fg); background: none; border: 0; cursor: pointer; align-items: baseline; }
+.dy-open:active { background: var(--chip); }
+.dy-open.empty .dy-text { color: var(--muted); font-size: var(--fs-chip); }
+.dy-when { flex: none; width: 44px; font-size: var(--fs-label); color: var(--muted); }
+.dy-text { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dy-q { margin: 0 0 var(--sp-2); }
+.dy-row { display: flex; align-items: baseline; gap: var(--sp-3); padding: 4px 0; }
+.dy-row + .dy-row { border-top: 1px solid var(--line); }
+.dy-row .dy-open, .dy-write { flex: 1; min-width: 0; }
+.dy-name { flex: none; width: 44px; font-size: var(--fs-chip); color: var(--muted); }
+.dy-row .dy-name { color: var(--fg); }
+.dy-row .filter svg.i { width: 18px; height: 18px; }
+.sec-title .dy-reveal { min-height: 32px; margin: -8px 0; padding: 0 var(--sp-2); }
+.dy-h1 { margin-bottom: var(--sp-3); }
+.dy-amtrow { display: flex; align-items: baseline; gap: var(--sp-2); border-bottom: 1px solid var(--field-line); }
+.dy-amtrow:focus-within { border-color: var(--accent); }
+.dy-amtrow span { color: var(--muted); }
+.dy-amtrow .dy-amt { flex: 1; min-width: 0; font: inherit; font-size: 36px; font-weight: var(--fw-strong); line-height: 1.4; color: var(--fg); background: none; border: 0; border-radius: 0; padding: 0; text-align: right; }
+.daily .dy-amt::placeholder { color: var(--faint); font-weight: var(--fw-regular); }
+.daily .filter:not([aria-pressed="true"]):not([aria-current]) { border-color: var(--line); }
+.dy-pickrow { display: flex; align-items: flex-start; gap: var(--sp-3); margin: var(--sp-3) 0; }
+.dy-pickrow > .dy-name { line-height: var(--hit); }
+.daily .dy-pickrow input[type="date"] { width: auto; min-height: var(--hit); padding: 6px 10px; }
+.dy-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.dy-month { display: flex; align-items: center; gap: 2px; margin: var(--sp-6) 0 0; padding-bottom: 4px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.dy-month .icon-btn:first-child { margin-left: calc(-1 * var(--sp-3)); }
+.dy-month h2 { font-size: var(--fs-section); margin: 0; }
+.dy-total { margin-left: auto; font-weight: var(--fw-strong); }
+.dy-month .dy-reveal { padding: 8px 0 8px var(--sp-2); }
+.dy-ledger { margin-top: 0; }
+.dy-dayline { font-size: var(--fs-label); color: var(--muted); padding-top: var(--sp-4); }
+.dy-what { flex: 1; min-width: 0; }
+.dy-what .t { display: block; overflow-wrap: anywhere; line-height: 1.5; }
+.dy-what .m { display: block; font-size: var(--fs-label); color: var(--muted); line-height: var(--lh-ui); }
+.dy-num { flex: none; font-weight: var(--fw-strong); }
+.dy-cats { margin: var(--sp-3) 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--sp-5); font-size: var(--fs-chip); }
+.dy-cats div { display: flex; justify-content: space-between; gap: var(--sp-2); }
+.dy-cats dt { color: var(--muted); }
+.dy-cats dd { margin: 0; }
+.dy-ledger .dy-form { padding: var(--sp-3) 0 var(--sp-4); border-bottom: 1px solid var(--line); }
+#daily-set { scroll-margin-top: var(--bar-h, 62px); }
+.dy-conflict { padding: var(--sp-2) 0; flex: 1; min-width: 0; }
+.dy-conflict > p { margin: 0 0 var(--sp-2); color: var(--warn); font-size: var(--fs-chip); }
+.dy-ver { padding: var(--sp-2) 0; border-top: 1px solid var(--line); }
+.dy-ver p { margin: 0 0 var(--sp-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.dy-ver .muted { margin-left: var(--sp-2); }
+.dy-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 12; display: flex; align-items: center; gap: var(--sp-2);
+  padding: 2px var(--sp-2) 2px var(--sp-4); min-height: var(--hit); background: var(--card); border: 1px solid var(--line2); box-shadow: var(--shadow-card); font-size: var(--fs-chip); white-space: nowrap; }
+.dy-toast .btn { color: var(--accent); }
