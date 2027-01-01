@@ -794,7 +794,7 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
 .end-note .btn { max-width: 100%; white-space: normal; text-align: left; }
 
 /* ── 今天：日記、每天的紀錄、記帳（daily.js）：不用卡片，靠字級、間距和細線分層 ── */
-.daily textarea, .daily .field input, .daily input[type="date"] {
+.daily textarea, .daily .field input, .daily .lg-find input, .daily input[type="date"] {
   width: 100%; padding: 10px 12px; font: inherit; font-size: 16px; line-height: 1.7; color: var(--fg); background: var(--card);
   border: 1px solid var(--field-line); border-radius: 0; -webkit-appearance: none; appearance: none; resize: none; display: block;
 }
@@ -831,7 +831,6 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
 .dy-name { flex: none; width: 44px; font-size: var(--fs-chip); color: var(--muted); }
 .dy-row .dy-name { color: var(--fg); }
 .dy-row .filter svg.i { width: 18px; height: 18px; }
-.sec-title .dy-reveal { min-height: 32px; margin: -8px 0; padding: 0 var(--sp-2); }
 .dy-h1 { margin-bottom: var(--sp-3); }
 .dy-amtrow { display: flex; align-items: baseline; gap: var(--sp-2); border-bottom: 1px solid var(--field-line); }
 .dy-amtrow:focus-within { border-color: var(--accent); }
@@ -847,7 +846,6 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
 .dy-month .icon-btn:first-child { margin-left: calc(-1 * var(--sp-3)); }
 .dy-month h2 { font-size: var(--fs-section); margin: 0; }
 .dy-total { margin-left: auto; font-weight: var(--fw-strong); }
-.dy-month .dy-reveal { padding: 8px 0 8px var(--sp-2); }
 .dy-ledger { margin-top: 0; }
 .dy-dayline { font-size: var(--fs-label); color: var(--muted); padding-top: var(--sp-4); }
 .dy-what { flex: 1; min-width: 0; }
@@ -862,7 +860,6 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
 #daily-set { scroll-margin-top: var(--bar-h, 62px); }
 .dy-conflict { padding: var(--sp-2) 0; flex: 1; min-width: 0; }
 .dy-conflict > p { margin: 0 0 var(--sp-2); color: var(--warn); font-size: var(--fs-chip); }
-.dy-conflict .dy-reveal { padding-left: 0; }
 .dy-ver { padding: var(--sp-2) 0; }
 .dy-ver p { margin: 0 0 var(--sp-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .dy-ver .muted { margin-left: var(--sp-2); }
@@ -870,29 +867,53 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
   padding: 2px var(--sp-2) 2px var(--sp-4); min-height: var(--hit); background: var(--card); border: 1px solid var(--line2); box-shadow: var(--shadow-card); font-size: var(--fs-chip); white-space: nowrap; }
 .dy-toast .btn { color: var(--accent); }
 
-/* 查帳：帳戶餘額、進出、消費紀錄（ledger.js） */
+/* 圖示分類（daily.js 的 dyIcon）：顏色只上在圖示 */
+.vh { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+body.away .daily { opacity: 0; }   /* 切到別的 App：縮圖看不到內容；不用 visibility，免得輸入框失去焦點 */
+.dy-ico { flex: none; display: inline-flex; width: 22px; height: 22px; align-self: flex-start; margin-top: 1px; color: var(--ink-stone); }
+.dy-ico svg.i { width: 22px; height: 22px; }
+.dy-icons { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 6px; }
+.dy-icons .filter { flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; padding: 4px 0; font-size: var(--fs-label); }
+.dy-icons .dy-ico { align-self: center; margin: 0; }
+.dy-cats dt { display: flex; align-items: center; gap: 6px; }
+.dy-cats .dy-ico, .dy-cats .dy-ico svg.i { width: 18px; height: 18px; align-self: center; margin: 0; }
+.dy-cats div { align-items: center; min-height: 30px; }
+.dy-del { color: var(--danger); margin-left: auto; }
+
+/* 查帳（ledger.js） */
 .dy-seg .filter { flex: 1 1 0; min-width: 0; }
-.lg-h1 { margin: 0; }
-.lg-accs { list-style: none; margin: 0; padding: 0; }
 .daily { padding-bottom: 72px; }   /* 最後一列捲得到提示（.dy-toast）上面，不會被蓋住 */
 /* 這幾頁不畫分隔線（設計規範）：靠間距、粗細和對齊分開 */
 .daily .sec-title { border-bottom: 0; padding-bottom: 0; }
 .daily details.set-more { border-top: 0; }
-.lg-else .btn { display: block; margin-top: var(--sp-2); }
-.lg-acc, .lg-row { display: flex; align-items: baseline; gap: var(--sp-3); min-height: var(--hit); padding: var(--sp-2) 0; }
-.lg-acc { color: var(--fg); text-decoration: none; }
-.lg-acc:active { background: var(--chip); }
-.lg-acc .dy-num, .lg-row .dy-num, .lg-bal { text-align: right; font-variant-numeric: tabular-nums; }
-.lg-row .dy-num .m { display: block; font-size: var(--fs-label); font-weight: var(--fw-regular); color: var(--muted); line-height: var(--lh-ui); }
-.lg-cur { margin-right: 6px; font-size: var(--fs-label); font-weight: var(--fw-regular); color: var(--muted); }
-.lg-bal { margin: 0 0 var(--sp-4); text-align: left; font-size: 32px; font-weight: var(--fw-strong); line-height: 1.3; overflow-wrap: anywhere; }
-.lg-note { margin: 0 0 var(--sp-1, 4px); font-size: var(--fs-label); }
-.lg-report { margin: var(--sp-5) 0 0; }
-.lg-asof { margin: var(--sp-5) 0 0; font-size: var(--fs-label); }
-.lg-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); margin: var(--sp-3) 0 0; }
+.lg-find { display: flex; align-items: center; gap: 4px; position: relative; }
+.lg-find > svg.i { position: absolute; left: 12px; width: 18px; height: 18px; color: var(--muted); pointer-events: none; }
+.daily .lg-find input { flex: 1; min-width: 0; width: auto; padding-left: 38px; }
+.lg-find .icon-btn { flex: none; }
+.lg-filter.on { color: var(--accent); }
+.lg-filter[aria-expanded="true"] { background: var(--chip); }
+.lg-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); margin: var(--sp-2) 0 0; }
 .lg-filters select { width: 100%; min-height: var(--hit); padding: 8px 10px; font: inherit; font-size: 16px; color: var(--fg); background: var(--card); border: 1px solid var(--field-line); border-radius: 0; text-overflow: ellipsis; }
 .lg-filters select:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
 .lg-filters select:focus-visible { outline: none; border-color: var(--accent); }
-.lg-sum { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--hit); margin: var(--sp-3) 0 0; }
-.lg-total { flex: 1; min-width: 0; font-weight: var(--fw-strong); font-variant-numeric: tabular-nums; }
-.dy-head .dy-reveal, .lg-sum .dy-reveal { margin-right: calc(-1 * var(--sp-2)); padding: 0 var(--sp-2); }
+.daily section .sec-title { margin-top: var(--sp-5); margin-bottom: 0; }
+.lg-accs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 var(--sp-4); }
+.lg-acc { display: block; padding: var(--sp-2) 0; color: var(--fg); text-decoration: none; }
+.lg-acc:active { background: var(--chip); }
+.lg-acc .m { display: block; font-size: var(--fs-chip); color: var(--muted); line-height: var(--lh-ui); }
+.lg-num { display: block; font-weight: var(--fw-strong); font-variant-numeric: tabular-nums; line-height: 1.5; }
+.lg-off { margin-left: 6px; color: var(--warn); }
+.lg-row { display: flex; align-items: baseline; gap: var(--sp-3); min-height: var(--hit); padding: var(--sp-2) 0; }
+.lg-row .dy-num { text-align: right; font-variant-numeric: tabular-nums; }
+.lg-row .dy-num .m { display: block; font-size: var(--fs-label); font-weight: var(--fw-regular); color: var(--muted); line-height: var(--lh-ui); }
+.lg-in { color: var(--ink-moss); }
+.lg-cur { margin-right: 6px; font-size: var(--fs-label); font-weight: var(--fw-regular); color: var(--muted); }
+.daily details.set-more > summary { gap: 6px; list-style: none; }
+.daily details.set-more > summary::-webkit-details-marker { display: none; }
+.daily details.set-more > summary svg.i { width: 16px; height: 16px; }
+.daily details.set-more[open] > summary svg.i { transform: rotate(180deg); }
+.lg-h1 { margin: 0; }
+.lg-bal { margin: 0 0 var(--sp-3); font-size: 32px; font-weight: var(--fw-strong); line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.lg-asof { margin: var(--sp-5) 0 0; font-size: var(--fs-label); }
+.lg-sum { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin: var(--sp-4) 0 0; }
+.lg-total { font-weight: var(--fw-strong); font-variant-numeric: tabular-nums; }

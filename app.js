@@ -260,7 +260,6 @@ async function route() {
     else if (hash.startsWith('#/s/')) await viewSearch(decodeURIComponent(hash.slice(4)));
     else if (hash.startsWith('#/today')) await viewToday(hash.split('?')[1] || '');
     else if (hash.startsWith('#/money')) await viewMoney(hash.split('?')[1] || '');
-    else if (hash.startsWith('#/accounts')) await viewAccounts();
     else if (hash.startsWith('#/account/')) await viewAccount(hash.slice(10));
     else if (hash.startsWith('#/ledger')) await viewLedger();
     else if (hash.startsWith('#/diary')) await viewDiary();
