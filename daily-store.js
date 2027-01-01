@@ -21,7 +21,7 @@ const DY_DEFAULTS = {
     { id: 'Entertainment', label: '娛樂' }, { id: 'Other', label: '其他' }],
   payments: [{ id: 'Cash', label: '現金' }, { id: 'Card', label: '信用卡' }, { id: 'Mobile', label: '行動支付' }],
 };
-// own＝這台寫的（月 → id → 內容）；remote＝別台與捷徑的檔（路徑 → { sha, items }）；dirty＝還沒送出的月 → 變動序號
+// own＝這台寫的（月 → id → 內容）；extra＝這台的檔裡這一版 App 還不認得的項目（原樣留著、原樣送回）；remote＝別台與捷徑的檔（路徑 → { sha, items }）；dirty＝還沒送出的月 → 變動序號
 let DY = null;
 let dyLoading = null;
 let dyMerged = null;
@@ -46,7 +46,11 @@ async function dyLoad() {
       const rec = await kvGet('daily');
       const v = rec ? JSON.parse(td.decode(await open_(rec))) : {};
       const st = { device: v.device || `${DEV_KIND.toLowerCase()}-${dyRand(3)}`, own: v.own || {}, ownSha: v.ownSha || {}, remote: v.remote || {},
-        dirty: v.dirty || {}, rev: v.rev || 0, config: v.config || null, configSha: v.configSha || null, drafts: v.drafts || {}, lastPay: v.lastPay || null, at: v.at || 0, gen: v.gen || 0 };
+        extra: v.extra || {}, dirty: v.dirty || {}, rev: v.rev || 0, config: v.config || null, configSha: v.configSha || null, drafts: Object.fromEntries(Object.entries(v.drafts || {}).filter(([, d]) => d.t)), lastPay: v.lastPay || null, at: v.at || 0, gen: v.gen || 0 };
+      // App 更新後認得了以前不認得的項目：移回一般內容
+      for (const [m, items] of Object.entries(st.extra)) {
+        for (const [k, e] of Object.entries(items)) if (dyValid(e)) { dyPlace(st, m, e); delete items[k]; }
+      }
       if (dyLoading === mine && KEY) DY = st;   // 讀到一半上鎖：不留在記憶體
       return st;
     })().finally(() => { dyLoading = null; });
@@ -54,35 +58,52 @@ async function dyLoad() {
   return dyLoading;
 }
 // 依序寫入；回傳後才算存好。另記一個不含內容的「幾則還沒送出」，給上鎖時的刪除確認用。
-// 同一台裝置開了兩個視窗時，另一個視窗可能先寫過（gen 不同）：先把它寫的併進來，才不會蓋掉
+// 同一台裝置開了兩個視窗時，另一個視窗可能先寫過（gen 不同）：先把它寫的併進來，才不會蓋掉。
+// 「讀出來、併進去、寫回去」整段鎖住，兩個視窗輪流做；三個值在同一個交易裡寫，不會只寫到一半
+const dyLock = (fn) => (navigator.locks ? navigator.locks.request('om-daily', fn) : fn());
+async function dyPull(st, key) {   // 另一個視窗寫過就併進來
+  const gen = (await kvGet('daily-gen')) || 0;
+  if (gen === st.gen) return;
+  const rec = await kvGet('daily');
+  if (rec) dyAbsorb(st, JSON.parse(td.decode(await open_(rec, key))));
+  st.gen = gen;
+}
 function dyPersist() {
   const st = DY, key = KEY;
-  const job = dyWrites.then(async () => {
+  const job = dyWrites.then(() => dyLock(async () => {
     if (!key || !st) throw new Error('已上鎖，這次沒有存');
-    const gen = (await kvGet('daily-gen')) || 0;
-    if (gen !== st.gen) {
-      const rec = await kvGet('daily');
-      if (rec) dyAbsorb(st, JSON.parse(td.decode(await open_(rec, key))));
-    }
-    st.gen = gen + 1;
-    const snap = te.encode(JSON.stringify(st)), n = dyPending(st);
-    await kvSet('daily', await seal(snap, key));
-    await kvSet('daily-gen', st.gen);
-    await kvSet('daily-pending', n);
-  });
+    await dyPull(st, key);
+    st.gen++;
+    const n = dyPending(st), g = st.gen;
+    const ct = await seal(te.encode(JSON.stringify(st)), key);
+    const d = await db();
+    const tx = d.transaction('kv', 'readwrite'), kv = tx.objectStore('kv');
+    kv.put(ct, 'daily'); kv.put(g, 'daily-gen'); kv.put(n, 'daily-pending');
+    await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); });
+  }));
   dyWrites = job.catch(() => {});
   return job;
+}
+// 放進這台的內容。同一則在這台只留一份：別的月份有舊的就拿掉（那個月也要重送），有更新的就不放
+function dyPlace(st, m, e) {
+  for (const [k, items] of Object.entries(st.own)) {
+    const old = items[e.id];
+    if (!old) continue;
+    if (dyT(old) >= dyT(e)) return false;
+    if (k !== m) { delete items[e.id]; st.dirty[k] = ++st.rev; }
+  }
+  (st.own[m] = st.own[m] || {})[e.id] = e;
+  return true;
 }
 function dyAbsorb(st, v) {
   st.rev = Math.max(st.rev, v.rev || 0);
   for (const [m, items] of Object.entries(v.own || {})) {
-    const mine = st.own[m] = st.own[m] || {};
-    for (const [id, e] of Object.entries(items)) {
-      if (mine[id] && dyT(mine[id]) >= dyT(e)) continue;
-      mine[id] = e;
-      if (e._r) { e._r = ++st.rev; st.dirty[m] = st.rev; }
-    }
+    for (const e of Object.values(items)) if (dyPlace(st, m, e) && e._r) { e._r = ++st.rev; st.dirty[m] = st.rev; }
   }
+  for (const m of Object.keys(v.dirty || {})) if (!st.dirty[m]) st.dirty[m] = ++st.rev;
+  for (const [m, items] of Object.entries(v.extra || {})) st.extra[m] = Object.assign({}, items, st.extra[m]);
+  for (const [k, d] of Object.entries(v.drafts || {})) if (!st.drafts[k] || d.at > st.drafts[k].at) st.drafts[k] = d;
+  if (!st.lastPay) st.lastPay = v.lastPay || null;
   dyMerged = null;
 }
 // 還沒送出的則數：變動序號比上次送出的新
@@ -112,11 +133,13 @@ function dyMerge(versions) {   // [[裝置, 內容], …] → Map(id → { e, ri
   const by = new Map();
   for (const [dev, e] of versions) {
     if (!dyValid(e)) continue;
-    if (!by.has(e.id)) by.set(e.id, []);
-    by.get(e.id).push([dev, e]);
+    if (!by.has(e.id)) by.set(e.id, new Map());
+    const devs = by.get(e.id), had = devs.get(dev);   // 同一台只看最新的那一份
+    if (!had || dyT(e) > dyT(had)) devs.set(dev, e);
   }
   const out = new Map();
-  for (const [id, list] of by) {
+  for (const [id, devs] of by) {
+    const list = [...devs];
     list.sort((a, b) => dyT(b[1]) - dyT(a[1]) || (b[1].deleted ? 1 : 0) - (a[1].deleted ? 1 : 0) || (a[0] < b[0] ? 1 : -1));
     const win = list[0][1];
     const saw = win.seen || {};
@@ -140,25 +163,40 @@ const dyList = (pred) => [...dyAll().values()].filter((x) => (!x.e.deleted || x.
 
 /* ── 新增、修改、刪除 ── */
 const dyNewId = (kind) => `${kind}-${dyDay().replace(/-/g, '')}-${dyRand(6)}`;
-async function dySave(e) {
+// 現在看得到的是各台的哪一版。打開來改的時候先記下，存檔時才知道中間有沒有別的版本進來
+function dyBase(id) {
+  const cur = dyAll().get(id), seen = {};
+  const saw = (dev, at) => { if (!(Date.parse(seen[dev]) >= Date.parse(at))) seen[dev] = at; };
+  for (const [dev, e] of cur ? cur.list : []) { saw(dev, e.at || e.created_at); for (const [d, at] of Object.entries(e.seen || {})) saw(d, at); }
+  return seen;
+}
+const dyMonth = (iso) => new Date(iso).toISOString().slice(0, 7);   // 放進哪個月的檔：固定用 UTC，人到別的時區也不會換檔
+const dyWarned = new Set();
+// base＝開始改的時候看到的版本（dyBase 的結果）；沒給就當作看著最新的內容改
+async function dySave(e, base) {
   await dyLoad();
+  const st = DY, key = KEY;
+  if (key && st) await dyLock(() => dyPull(st, key));
   if (!KEY || !DY) throw new Error('已上鎖，這次沒有存');
   const cur = dyAll().get(e.id);
+  const mine = cur && (cur.list.find(([dev]) => dev === DY.device) || [])[1];
   const now = Date.now();
   const rec = Object.assign({}, e);
   rec.v = 1;
   rec.created_at = (cur && cur.e.created_at) || e.created_at || new Date(now).toISOString();
   // 時鐘比別台慢時，仍要排在自己看過的版本之後
-  const known = cur ? dyT(cur.e) : 0;
-  rec.at = new Date(Math.max(now, known + 1)).toISOString();
-  const seen = {};
-  const saw = (dev, at) => { if (dev !== DY.device && !(Date.parse(seen[dev]) >= Date.parse(at))) seen[dev] = at; };
-  for (const [dev, e0] of cur ? cur.list : []) { saw(dev, e0.at || e0.created_at); for (const [d, at] of Object.entries(e0.seen || {})) saw(d, at); }
+  rec.at = new Date(Math.max(now, (cur ? dyT(cur.e) : 0) + 1)).toISOString();
+  const { [DY.device]: own, ...seen } = base || dyBase(e.id);
+  // 這台只留一份，所以另一個視窗剛改過的會被取代：先講，再按一次才存
+  if (base && mine && !(dyT(mine) <= Date.parse(own)) && !dySame(mine, rec) && !dyWarned.has(e.id + mine.at)) {
+    dyWarned.add(e.id + mine.at);
+    throw new Error(`這一則剛在${HERE}的另一個視窗改過。再按一次，就用這裡的內容取代。`);
+  }
   if (Object.keys(seen).length) rec.seen = seen; else delete rec.seen;
   rec._r = ++DY.rev;
   if (!dyValid(rec)) throw new Error('內容不完整，沒有存');
-  const m = dyDay(new Date(rec.created_at)).slice(0, 7);
-  (DY.own[m] = DY.own[m] || {})[rec.id] = rec;
+  const m = dyMonth(rec.created_at);
+  dyPlace(DY, m, rec);
   DY.dirty[m] = DY.rev;
   dyMerged = null;
   await dyPersist();
@@ -166,13 +204,15 @@ async function dySave(e) {
   dyNotify();
   return rec;
 }
-const dyDelete = (e) => dySave({ id: e.id, kind: e.kind, day: e.day, field: e.field, created_at: e.created_at, deleted: true });
+const dyDelete = (e, base) => dySave({ id: e.id, kind: e.kind, day: e.day, field: e.field, created_at: e.created_at, deleted: true }, base);
 
 /* ── 草稿：打到一半上鎖或被系統關掉，回來還在 ── */
+// 每份草稿記著時間（兩個視窗比新舊）和開始改時看到的版本（base）；清掉的也先留一筆空的，才不會被另一個視窗帶回來
 let dyDraftTimer = null;
-function dyDraft(key, value) {
-  if (!DY) return;
-  if (value) DY.drafts[key] = value; else delete DY.drafts[key];
+const dyDraftOf = (key) => { const d = DY.drafts[key]; return d && d.t ? d : null; };
+function dyDraft(key, value, base) {
+  if (!DY || (!value && !DY.drafts[key])) return;
+  DY.drafts[key] = value ? { t: value, at: Date.now(), base } : { t: '', at: Date.now() };
   clearTimeout(dyDraftTimer);
   dyDraftTimer = setTimeout(() => { if (DY && KEY) dyPersist().catch(() => {}); }, 500);
 }
@@ -229,15 +269,20 @@ class DailyRepo {
 function dyParse(text, path) {
   let d = null;
   try { d = JSON.parse(text); } catch (e) { return null; }
-  const list = path.startsWith('inbox/') ? [d] : d && d.format === 'om-daily' && d.version === 1 && d.items ? Object.values(d.items) : null;
+  const list = path.startsWith('inbox/') ? [['', d]] : d && d.format === 'om-daily' && d.version === 1 && d.items ? Object.entries(d.items) : null;
   if (!list) return null;
-  const items = {};
-  let bad = 0;
-  for (const e of list) { if (dyValid(e)) items[e.id] = e; else bad++; }
-  return { items, bad };
+  const items = {}, extra = {};
+  for (const [k, e] of list) { if (dyValid(e)) items[e.id] = e; else extra[k] = e; }
+  return { items, extra, bad: Object.keys(extra).length };
 }
-const dyBody = (month) => JSON.stringify({ format: 'om-daily', version: 1, device: DY.device, month,
-  items: Object.fromEntries(Object.entries(DY.own[month]).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, { _r, ...e }]) => [k, e])) }, null, 1) + '\n';
+const dyBody = (month) => {
+  const own = DY.own[month] || {};
+  // 不認得的項目原樣送回；同一則這台後來有改過的，用改過的
+  const keep = Object.entries(DY.extra[month] || {}).filter(([k, e]) => !own[k] || !(e && dyT(e) < dyT(own[k])));
+  const all = Object.assign({}, own, Object.fromEntries(keep));
+  return JSON.stringify({ format: 'om-daily', version: 1, device: DY.device, month,
+    items: Object.fromEntries(Object.keys(all).sort().map((k) => { const e = all[k]; if (!e || typeof e !== 'object' || Array.isArray(e)) return [k, e]; const { _r, ...rest } = e; return [k, rest]; })) }, null, 1) + '\n';
+};
 
 async function dySyncOnce() {
   if (!KEY) return null;
@@ -267,7 +312,11 @@ async function dySyncOnce() {
     }));
     if (fail) throw fail;
     if (!alive()) return null;
-    for (const p of Object.keys(st.remote)) if (!paths.has(p)) delete st.remote[p];
+    // 讀過的檔從 repo 拿掉了：裡面的內容在別的檔都找得到（例如收件匣整理進月份檔）才放掉，不然留著，不讓它默默消失
+    const there = new Set();
+    for (const [p, f] of Object.entries(st.remote)) if (paths.has(p)) for (const id of Object.keys(f.items)) there.add(id);
+    for (const items of Object.values(st.own)) for (const id of Object.keys(items)) there.add(id);
+    for (const [p, f] of Object.entries(st.remote)) if (!paths.has(p) && Object.keys(f.items).every((id) => there.has(id))) delete st.remote[p];
     const cs = paths.get('config.json');
     if (cs && cs !== st.configSha) {
       try { const v = JSON.parse(await gh.blob(cs)); st.config = v; st.configSha = cs; } catch (e) { if (e.status) throw e; bad.push('config.json'); }
@@ -278,12 +327,14 @@ async function dySyncOnce() {
       if (!m || e.path !== own(m) || st.dirty[m] || st.ownSha[m] === e.sha) continue;
       const p = dyParse(await gh.blob(e.sha), e.path);
       if (!p) { bad.push(e.path); continue; }
+      if (p.bad) bad.push(e.path);
+      st.extra[m] = p.extra;
       dyAbsorb(st, { own: { [m]: p.items } });
       st.ownSha[m] = e.sha;
     }
     dyMerged = null;
     // 寫：每個月一個檔，依序送
-    for (const m of Object.keys(st.dirty)) {
+    for (let m; (m = Object.keys(st.dirty)[0]);) {   // 送的途中也可能多出要送的月份
       for (let tries = 0; ; tries++) {
         if (!alive()) return null;
         const rev = st.rev;
@@ -292,6 +343,7 @@ async function dySyncOnce() {
           const p = dyParse(await gh.blob(sha), own(m));
           if (!p) throw new Error('遠端的檔案讀不懂，先不覆蓋：' + own(m));
           if (!alive()) return null;
+          st.extra[m] = p.extra;
           dyAbsorb(st, { own: { [m]: p.items } });
         }
         try {
@@ -305,7 +357,7 @@ async function dySyncOnce() {
         }
         if (!alive()) return null;
         st.ownSha[m] = sha; paths.set(own(m), sha);
-        for (const e of Object.values(st.own[m])) if (e._r && e._r <= rev) delete e._r;
+        for (const e of Object.values(st.own[m] || {})) if (e._r && e._r <= rev) delete e._r;
         if (st.dirty[m] <= rev) { delete st.dirty[m]; break; }   // 送的途中又改了：再送一次
       }
     }

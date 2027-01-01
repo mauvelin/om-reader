@@ -13,6 +13,8 @@ let dyShown = false;
 let dyUndo = null;
 LOCK_HOOKS.push(() => { dyShown = false; const t = $('.dy-toast'); if (t) t.remove(); });
 window.addEventListener('hashchange', () => { dyShown = false; const t = $('.dy-toast'); if (t) t.remove(); });
+// 切到別的 App 就遮回去（App 切換畫面會留一張縮圖），回來要再點一次
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && dyShown) { dyShown = false; dyRefresh(); } });
 
 function dyToast(text, undo) {
   const old = $('.dy-toast');
@@ -47,10 +49,13 @@ function dySyncLine() {
   return p;
 }
 function dyGrow(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, window.innerHeight * 0.5) + 'px'; }
-function dyArea(key, attrs, start) {
+// id＝正在改的那一則；t.dyBase＝打開來改時看到的版本（從草稿接著寫就用草稿那時的）
+function dyArea(key, attrs, start, id) {
   const t = h('textarea', Object.assign({ rows: '2' }, attrs));
-  t.value = DY.drafts[key] != null ? DY.drafts[key] : start || '';
-  t.addEventListener('input', () => { dyGrow(t); dyDraft(key, t.value === (start || '') ? '' : t.value); });
+  const d = dyDraftOf(key);
+  t.value = d ? d.t : start || '';
+  t.dyBase = (d && d.base) || (id ? dyBase(id) : undefined);
+  t.addEventListener('input', () => { dyGrow(t); dyDraft(key, t.value === (start || '') ? '' : t.value, t.dyBase); });
   requestAnimationFrame(() => { if (t.isConnected) dyGrow(t); });
   return t;
 }
@@ -61,19 +66,34 @@ async function dyTry(out, btn, fn) {
 }
 
 /* ── 兩台同時改過：兩版都給看，由使用者選 ── */
+const dyMasked = (e) => !dyShown && !e.deleted && (e.kind === 'expense' || (e.kind === 'daily' && dyIsPrivate(e.field)));
 function dyDescribe(e) {
   if (e.deleted) return '（刪除）';
-  if (e.kind === 'expense') return `${dyDayText(e.day)}　${e.title || dyLabel('categories', e.cat)}　${dyShown ? dyMoney(e.amount) : DY_MASK}`;
-  if (e.kind === 'daily' && e.value === true) return '有';
-  if (e.kind === 'daily' && e.value === false) return '沒有記';
-  if (e.kind === 'daily' && dyIsPrivate(e.field) && !dyShown) return DY_MASK;
+  if (e.kind === 'expense') return `${dyDayText(e.day)}　${e.title || dyLabel('categories', e.cat)}　${dyShown ? dyMoney(e.amount) : DY_MASK}　${dyLabel('categories', e.cat)}・${dyLabel('payments', e.pay)}`;
+  if (dyMasked(e)) return DY_MASK;
+  if (e.value === true) return '有';
+  if (e.value === false) return '沒有記';
   return e.kind === 'daily' ? e.value : e.text;
 }
 function dyConflict(x) {
-  const pick = async (e) => { const { at, seen, _r, v, ...rest } = e; await dySave(rest); dyRefresh(); };
+  const all = [x.e, ...x.rivals], base = dyBase(x.e.id);
+  const pick = async (e) => { const { at, seen, _r, v, ...rest } = e; try { await dySave(rest, base); } catch (err) { dyToast(err.message || String(err)); } dyRefresh(); };
+  const when = (e) => { const t = e.at || e.created_at, d = dyDay(new Date(t)); return `${d === dyDay() ? '' : dyDayText(d) + ' '}${dyTime(t)} 改的`; };
   return h('div', { class: 'dy-conflict' }, h('p', null, '這一則在兩台裝置上改成不同的內容，請選要留的那一版。'),
-    [x.e, ...x.rivals].map((e) => h('div', { class: 'dy-ver' }, h('p', null, dyDescribe(e)),
-      h('button', { type: 'button', class: 'btn', onclick: () => pick(e) }, '留這一版'), h('span', { class: 'muted' }, `${dyTime(e.at || e.created_at)} 改的`))));
+    all.some(dyMasked) ? dyReveal('顯示內容') : null,
+    all.map((e) => h('div', { class: 'dy-ver' }, h('p', null, dyDescribe(e)),
+      h('button', { type: 'button', class: 'btn', onclick: () => pick(e) }, '留這一版'), h('span', { class: 'muted' }, when(e)))));
+}
+// 別的日子或月份還有沒選的：在最上面列出來，不然不會翻到那裡
+function dyElsewhere(here) {
+  const links = new Map();
+  for (const x of dyAll().values()) {
+    const e = x.e;
+    if (!x.rivals.length || here(e) || (e.kind === 'daily' && !dyField(e.field))) continue;
+    if (e.kind === 'expense') links.set('#/money?m=' + e.day.slice(0, 7), `${Number(e.day.slice(5, 7))} 月的記帳`);
+    else links.set('#/today?d=' + e.day, `${dyDayText(e.day)}的日記`);
+  }
+  return links.size ? h('p', { class: 'dy-else', role: 'status' }, h('span', null, '兩台裝置改得不一樣，還沒選要留哪一版：'), [...links].map(([u, t]) => h('a', { href: u }, t))) : '';
 }
 
 /* ── 共用：日期列與分段 ── */
@@ -95,7 +115,7 @@ function dyReveal(label) {
   return h('button', { type: 'button', class: 'btn quiet dy-reveal', 'aria-pressed': String(dyShown), onclick: () => { dyShown = !dyShown; dyRefresh(); } }, dyShown ? '遮住' : label);
 }
 const dyParam = (qs, k) => new URLSearchParams(qs || '').get(k) || '';
-function dyDayOf(qs) { const d = dyParam(qs, 'd'); return DY_DAY.test(d) && dyDay(dyDate(d)) === d && d <= dyDay() ? d : dyDay(); }
+function dyDayOf(qs) { const d = dyParam(qs, 'd'); return DY_DAY.test(d) && dyDay(dyDate(d)) === d && d <= dyShift(dyDay(), 1) ? d : dyDay(); }
 
 /* ════════ 日記 ════════ */
 const dyField = (id) => dyConfig().daily.find((f) => f.id === id);
@@ -111,24 +131,24 @@ function dyJot(x) {
   };
   const edit = () => {
     const key = 'edit:' + e.id;
-    const t = dyArea(key, { 'aria-label': '修改內容' }, e.text);
+    const t = dyArea(key, { 'aria-label': '修改內容' }, e.text, e.id);
     const out = h('p', { class: 'status', role: 'status' });
     const save = h('button', { type: 'button', class: 'btn primary' }, '儲存');
     const close = () => { dyDraft(key, ''); show(); };
     save.addEventListener('click', async () => {
       const text = t.value.trim();
       if (!text) { out.textContent = '沒有內容。要拿掉這一則請按「刪除」。'; return; }
-      if (await dyTry(out, save, () => dySave(Object.assign({}, e, { text })))) { dyDraft(key, ''); li.replaceChildren(); dyRefresh(); }
+      if (await dyTry(out, save, () => dySave(Object.assign({}, e, { text }), t.dyBase))) { dyDraft(key, ''); li.replaceChildren(); dyRefresh(); }
     });
     const del = h('button', { type: 'button', class: 'btn quiet danger' }, '刪除');
     del.addEventListener('click', async () => {
-      if (await dyTry(out, del, () => dyDelete(e))) { dyDraft(key, ''); li.replaceChildren(); dyRefresh(); dyToast('已刪除', () => dySave(e)); }
+      if (await dyTry(out, del, () => dyDelete(e, t.dyBase))) { dyDraft(key, ''); li.replaceChildren(); dyRefresh(); dyToast('已刪除', () => dySave(e)); }
     });
     li.replaceChildren(h('div', { class: 'dy-edit' }, t, h('div', { class: 'row' }, save, h('button', { type: 'button', class: 'btn', onclick: close }, '取消'), del), out));
     t.focus();
   };
   show();
-  if (!x.rivals.length && DY.drafts['edit:' + e.id] != null) edit();
+  if (!x.rivals.length && dyDraftOf('edit:' + e.id)) edit();
   return li;
 }
 function dyReview(day) {
@@ -141,13 +161,13 @@ function dyReview(day) {
   const box = h('div', { class: 'dy-review' });
   const write = () => {
     const key = 'review:' + day;
-    const t = dyArea(key, { 'aria-label': q }, cur ? cur.text : '');
+    const t = dyArea(key, { 'aria-label': q }, cur ? cur.text : '', id);
     const out = h('p', { class: 'status', role: 'status' });
     const save = h('button', { type: 'button', class: 'btn' }, '存下複盤');
     save.addEventListener('click', async () => {
       const text = t.value.trim();
       if (!text && !cur) { out.textContent = '還沒寫內容。'; return; }
-      if (await dyTry(out, save, () => (text ? dySave({ id, kind: 'review', day, question: q, text }) : dyDelete(cur)))) {
+      if (await dyTry(out, save, () => (text ? dySave({ id, kind: 'review', day, question: q, text }, t.dyBase) : dyDelete(cur, t.dyBase)))) {
         dyDraft(key, ''); box.replaceChildren(); dyRefresh();
       }
     });
@@ -157,7 +177,7 @@ function dyReview(day) {
     return t;
   };
   const read = () => box.replaceChildren(h('p', { class: 'dy-q' }, q), h('button', { type: 'button', class: 'dy-open', 'aria-label': '修改複盤', onclick: () => write().focus() }, h('span', { class: 'dy-text' }, cur.text)));
-  if (cur && DY.drafts['review:' + day] == null) read(); else write();
+  if (cur && !dyDraftOf('review:' + day)) read(); else write();
   return [secTitle(title), box];
 }
 // 連續有記的第幾天（run：true 的項目）。只往回看有記的日子，中斷就重新算
@@ -198,18 +218,18 @@ function dyDaily(day) {
       row.replaceChildren(name, b);
     };
     const write = () => {
-      const t = dyArea(key, { 'aria-label': f.label, rows: '1' }, val || '');
+      const t = dyArea(key, { 'aria-label': f.label, rows: '1' }, val || '', id);
       const out = h('p', { class: 'status', role: 'status' });
       const save = h('button', { type: 'button', class: 'btn' }, '存');
       save.addEventListener('click', async () => {
         const text = t.value.trim();
-        if (await dyTry(out, save, async () => { if (text) await dySave({ id, kind: 'daily', day, field: f.id, value: text }); else if (val) await dyDelete(x.e); })) { dyDraft(key, ''); row.classList.remove('dy-edit'); row.replaceChildren(); dyRefresh(); }
+        if (await dyTry(out, save, async () => { if (text) await dySave({ id, kind: 'daily', day, field: f.id, value: text }, t.dyBase); else if (val) await dyDelete(x.e, t.dyBase); })) { dyDraft(key, ''); row.classList.remove('dy-edit'); row.replaceChildren(); dyRefresh(); }
       });
       row.classList.add('dy-edit');
       row.replaceChildren(name, h('div', { class: 'dy-write' }, t, h('div', { class: 'row' }, save, h('button', { type: 'button', class: 'btn quiet', onclick: () => { dyDraft(key, ''); read(); } }, '取消')), out));
       return t;
     };
-    if (!hide && DY.drafts[key] != null) write(); else read();
+    if (!hide && dyDraftOf(key)) write(); else read();
     return row;
   });
   const head = secTitle('每天的紀錄');
@@ -234,7 +254,7 @@ async function viewToday(qs) {
     const jots = dyList((e) => e.kind === 'jot' && e.day === day).sort((a, b) => Date.parse(a.e.created_at) - Date.parse(b.e.created_at));
     // 凌晨 4 點前的複盤算前一天的
     const rday = day === today && new Date().getHours() < 4 ? dyShift(day, -1) : day;
-    root.replaceChildren(dySeg('today'), dyHead(day, 'today'), h('div', { class: 'dy-new' }, t, h('div', { class: 'row' }, save), out), dySyncLine(),
+    root.replaceChildren(dySeg('today'), dyHead(day, 'today'), dyElsewhere((e) => e.kind !== 'expense' && (e.day === day || (e.kind === 'review' && e.day === rday))), h('div', { class: 'dy-new' }, t, h('div', { class: 'row' }, save), out), dySyncLine(),
       ...(jots.length ? [h('ol', { class: 'dy-jots' }, jots.map(dyJot))] : []),
       ...dyReview(rday), ...dyDaily(day), h('p', { class: 'more' }, h('a', { class: 'btn', href: '#/diary' }, '以前的日記')));
   };
@@ -279,12 +299,15 @@ function dyAmount(s) {
   const v = s.replace(/[０-９．]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/[,，\s]/g, '');
   return /^\d{1,9}(\.\d{1,2})?$/.test(v) && Number(v) > 0 ? Number(v) : null;
 }
-function dyForm(cur, day, done) {
+// init＝同一頁重畫時沿用剛才選到一半的內容
+function dyForm(cur, day, done, init) {
   const key = cur ? 'money:' + cur.id : 'money';
   let f = {};
-  try { f = JSON.parse(DY.drafts[key] || '{}'); } catch (e) { f = {}; }
-  const v = Object.assign({ amount: '', title: '', cat: '', pay: DY.lastPay || '', day }, cur ? { amount: String(cur.amount), title: cur.title || '', cat: cur.cat || '', pay: cur.pay || '', day: cur.day } : {}, f);
-  const keep = () => dyDraft(key, v.amount || v.title || v.cat || cur ? JSON.stringify(v) : '');
+  const d0 = dyDraftOf(key);
+  const base = cur ? (d0 && d0.base) || dyBase(cur.id) : undefined;
+  try { f = d0 ? JSON.parse(d0.t) : {}; } catch (e) { f = {}; }
+  const v = Object.assign({ amount: '', title: '', cat: '', pay: DY.lastPay || '', day }, cur ? { amount: String(cur.amount), title: cur.title || '', cat: cur.cat || '', pay: cur.pay || '', day: cur.day } : {}, f, init);
+  const keep = () => dyDraft(key, v.amount || v.title || v.cat || cur ? JSON.stringify(v) : '', base);
   const amt = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', class: 'dy-amt', placeholder: '0', 'aria-label': '金額', value: v.amount });
   const title = h('input', { type: 'text', autocomplete: 'off', placeholder: '買了什麼', 'aria-label': '買了什麼', value: v.title });
   const date = h('input', { type: 'date', max: dyDay(), value: v.day, 'aria-label': '日期' });
@@ -314,7 +337,7 @@ function dyForm(cur, day, done) {
     const bad = n == null ? ['金額請填大於 0 的數字。', amt] : !v.cat ? ['選一個分類。'] : !v.pay ? ['選付款方式。'] : !DY_DAY.test(date.value) || date.value > dyDay() ? ['日期不對。', date] : null;
     if (bad) { out.textContent = bad[0]; if (bad[1]) bad[1].focus(); return; }
     const rec = Object.assign({}, cur || { id: dyNewId('expense'), kind: 'expense', currency: 'TWD' }, { day: date.value, amount: n, cat: v.cat, pay: v.pay, title: title.value.trim() });
-    if (!await dyTry(out, save, async () => { if (!cur) DY.lastPay = v.pay; await dySave(rec); })) return;
+    if (!await dyTry(out, save, async () => { if (!cur) DY.lastPay = v.pay; await dySave(rec, base); })) return;
     dyDraft(key, '');
     if (document.activeElement) document.activeElement.blur();
     done(rec);
@@ -323,9 +346,10 @@ function dyForm(cur, day, done) {
   if (cur) {
     row.append(h('button', { type: 'button', class: 'btn', onclick: () => { dyDraft(key, ''); done(null); } }, '取消'));
     const del = h('button', { type: 'button', class: 'btn quiet danger' }, '刪除');
-    del.addEventListener('click', async () => { if (await dyTry(out, del, () => dyDelete(cur))) { dyDraft(key, ''); done(null); dyToast('已刪除', () => dySave(cur)); } });
+    del.addEventListener('click', async () => { if (await dyTry(out, del, () => dyDelete(cur, base))) { dyDraft(key, ''); done(null); dyToast('已刪除', () => dySave(cur)); } });
     row.append(del);
   }
+  form.dyV = v;
   return form;
 }
 async function viewMoney(qs) {
@@ -335,8 +359,12 @@ async function viewMoney(qs) {
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(ask) && ask <= dyDay().slice(0, 7) ? ask : dyDay().slice(0, 7);
   const mv = (n) => { const [y, m] = month.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${dyPad(d.getMonth() + 1)}`; };
   const thisMonth = dyDay().slice(0, 7);
+  // 輸入區不跟著重畫：同步完成時，剛選的付款方式和日期才不會跳回預設；選項改了才換一份新的
+  let form = null, opts = '';
   const paint = async () => {
-    const form = dyForm(null, dyDay(), (rec) => { dyRefresh(); if (rec) dyToast('已記下', () => dyDelete(rec)); });
+    const o = JSON.stringify([dyConfig().categories, dyConfig().payments]);
+    if (!form || o !== opts) form = dyForm(null, dyDay(), (rec) => { form = null; dyRefresh(); if (rec) dyToast('已記下', () => dyDelete(rec)); }, form && form.dyV);
+    opts = o;
     const rows = dyList((e) => e.kind === 'expense' && e.day.startsWith(month)).sort((a, b) => (a.e.day < b.e.day ? 1 : a.e.day > b.e.day ? -1 : Date.parse(b.e.created_at) - Date.parse(a.e.created_at)));
     const live = rows.filter((x) => !x.e.deleted);
     const total = live.reduce((s, x) => s + x.e.amount, 0);
@@ -351,18 +379,18 @@ async function viewMoney(qs) {
       li.append(h('button', { type: 'button', class: 'dy-open dy-exp', 'aria-label': '修改這一筆', onclick: edit },
         h('span', { class: 'dy-what' }, h('span', { class: 't' }, e.title || dyLabel('categories', e.cat)), h('span', { class: 'm' }, (e.title ? dyLabel('categories', e.cat) + '・' : '') + dyLabel('payments', e.pay))),
         h('span', { class: 'dy-num' }, dyShown ? dyMoney(e.amount) : DY_MASK)));
-      if (DY.drafts['money:' + e.id]) edit();
+      if (dyShown && dyDraftOf('money:' + e.id)) edit();   // 遮住時不自己打開：欄位裡看得到金額
       list.append(li);
     }
     const by = new Map();
     for (const x of live) by.set(x.e.cat, (by.get(x.e.cat) || 0) + x.e.amount);
     const cats = [...by].sort((a, b) => b[1] - a[1]);
-    root.replaceChildren(dySeg('money'), h('h1', { class: 'dy-h1' }, '記一筆'), form, dySyncLine(),
+    root.replaceChildren(dySeg('money'), h('h1', { class: 'dy-h1' }, '記一筆'), dyElsewhere((e) => e.kind === 'expense' && e.day.startsWith(month)), form, dySyncLine(),
       h('div', { class: 'dy-month' },
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': '前一個月', onclick: () => { location.hash = '#/money?m=' + mv(-1); } }, svgIcon('back')),
         h('h2', null, `${month.slice(0, 4) === thisMonth.slice(0, 4) ? '' : month.slice(0, 4) + ' 年 '}${Number(month.slice(5))} 月`),
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': '後一個月', disabled: month >= thisMonth, onclick: () => { location.hash = '#/money?m=' + mv(1); } }, svgIcon('chev')),
-        live.length ? h('span', { class: 'dy-total' }, dyShown ? `NT$ ${dyMoney(total)}` : DY_MASK) : null, live.length ? dyReveal('顯示金額') : null),
+        live.length ? h('span', { class: 'dy-total' }, dyShown ? `NT$ ${dyMoney(total)}` : DY_MASK) : null, rows.length ? dyReveal('顯示金額') : null),
       dyShown && cats.length > 1 ? h('dl', { class: 'dy-cats' }, cats.map(([c, n]) => h('div', null, h('dt', null, dyLabel('categories', c)), h('dd', null, dyMoney(n))))) : '',
       rows.length ? list : h('p', { class: 'muted' }, '這個月還沒有記帳。'));
   };

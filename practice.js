@@ -158,6 +158,7 @@ function practiceVideos(data) {
   q.value = st.q;
   const count = h('p', { class: 'muted' });
   const list = h('ul', { class: 'list p-items' });
+  const start = h('div', null, practiceStart(data));   // 最近練過、清單接續；篩選時收起來
   const random = h('button', { type: 'button', class: 'btn jump' }, '隨機一支');
   let current = [];
   // 篩選收成一排：時長／能量／風格是下拉鈕（文章頁「被引用 N ⌄」那種），選了就顯示所選的值；
@@ -197,6 +198,7 @@ function practiceVideos(data) {
     // 只留數字，「符合」「支」都省略
     count.textContent = any ? `${current.length}/${data.items.length}` : String(data.items.length);
     clear.hidden = !any;
+    start.hidden = any;
     list.replaceChildren(...(current.length ? current.map((r) => practiceRow(r)) : [h('li', { class: 'muted' }, '沒有符合的影片。試著拿掉一兩個條件，或按「清除」。')]));
     random.disabled = !current.length;
   };
@@ -216,7 +218,28 @@ function practiceVideos(data) {
   sort.value = st.sort;
   sort.addEventListener('change', () => { st.sort = sort.value; sort.classList.toggle('on', !!st.sort); save(); paint(); });
   paint();
-  return h('div', null, q, filters, h('div', { class: 'p-count' }, count, random, clear, sort), list);
+  return h('div', null, q, filters, start, h('div', { class: 'p-count' }, count, random, clear, sort), list);
+}
+// 影片頁的開頭：練到一半的清單（接下一支）、自己排的清單，以及最近練過的三支
+function practiceStart(data) {
+  const mini = (r, href, meta) => h('li', null, h('a', { class: 'item p-item p-mini', 'data-s': r.style || '', href },
+    h('span', { class: 'p-spine' }, r.duration_min != null ? [h('b', null, String(r.duration_min)), h('small', null, '分鐘')] : h('small', null, '時長未知')),
+    h('span', { class: 'p-body' }, h('span', { class: 't' }, r.title), h('span', { class: 'm' }, meta))));
+  const lists = data.lists.filter((l) => l.rows.length).map((l) => {
+    const done = listDone(l);
+    return { l, next: done.findIndex((x) => !x), n: done.filter(Boolean).length, last: done.reduce((m, x) => (x && x > m ? x : m), '') };
+  }).filter((x) => x.next >= 0 && (x.n || x.l.kind === 'user')).sort((a, b) => b.last.localeCompare(a.last)).slice(0, 3);
+  const seen = new Map();
+  for (const [k, v] of Object.entries(LREC.practice_log)) {
+    const r = v && !v.deleted ? data.byId.get(k.split('|')[0]) : null;
+    if (r && !(recTime(seen.get(r)) >= recTime(v.practiced_at))) seen.set(r, v.practiced_at);
+  }
+  const recent = [...seen].sort((a, b) => recTime(b[1]) - recTime(a[1])).slice(0, 3);
+  return [
+    lists.length ? [secTitle('接著練', '#/practice?view=lists', '全部清單'), h('ul', { class: 'list' }, lists.map(({ l, next, n }) => mini(l.rows[next], listHref(l, next), `${l.name}・${n}／${l.rows.length}`)))] : null,
+    recent.length ? [secTitle('最近練過', '#/practice?view=log', '全部紀錄'), h('ul', { class: 'list' }, recent.map(([r, at]) => mini(r, '#/practice/item/' + encodeURIComponent(r.id), [mdOf(at), r.style, r.teacher].filter(Boolean).join('・'))))] : null,
+    lists.length || recent.length ? secTitle('所有影片') : null,
+  ].flat().filter(Boolean);
 }
 function practiceRow(r, href) {
   const meta = [r.style, r.level ? `Lv ${r.level}` : '', r.teacher, r.series ? r.series + (r.episode != null ? ` 第 ${r.episode} 集` : '') : '', r.kind === 'audio' ? '音訊' : ''].filter(Boolean).join('・');

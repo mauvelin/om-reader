@@ -214,9 +214,9 @@ function snippet(text, terms) {
 
 /* ════════ 區塊名稱 ════════ */
 // 區塊名稱與排序來自資料包（catalog.ui），公開的程式殼裡不寫內容結構
-const laneName = (l) => l;   // 區塊一律以資料夾名顯示
 const laneLabel = (l) => (CAT && CAT.ui && CAT.ui.lane_labels && CAT.ui.lane_labels[l]) || '';
-const laneFull = (l) => (laneLabel(l) ? `${l}・${laneLabel(l)}` : l);
+const laneName = (l) => laneLabel(l) || l;   // 區塊以中文名顯示；資料包沒給中文名的用資料夾名
+const laneFull = (l) => (laneName(l) !== l ? `${laneName(l)}・${l}` : l);   // 需要對照資料夾時兩個都寫，資料夾名放後面
 const laneOrder = () => (CAT && CAT.ui && CAT.ui.lane_order) || [];
 function docMeta(d) {
   const bits = [laneName(d.l)];
@@ -388,10 +388,9 @@ async function viewHome() {
       if (!m) continue;
       const d = resolveLink(m[2], idx.p);
       if (!d) continue;
-      tiles.push(areaColor(h('a', { class: 'tile area', href: pageHref(d.p) }, h('span', { class: 't' }, m[1].trim()),
-        h('span', { class: 'm' }, m[3].replace(/^[●○⊡]\s*/, ''))), d));
+      tiles.push(areaColor(h('a', { class: 'area-link', href: pageHref(d.p), title: m[3].replace(/^[●○⊡]\s*/, '') || null }, m[1].trim()), d));
     }
-    if (tiles.length) kids.push(secTitle('領域地圖'), h('div', { class: 'grid' }, tiles));
+    if (tiles.length) kids.push(secTitle('領域地圖'), h('div', { class: 'areas' }, tiles));
   }
   // 最近新增
   const skip = new Set(ui.recent_exclude || []);
@@ -422,7 +421,7 @@ async function viewBrowse() {
     const lanes = g.lanes.filter((l) => counts.has(l)).sort(byOrder);
     if (!lanes.length) continue;
     const rows = listOf(lanes.map((l) => h('li', null, h('a', { class: 'item', href: '#/l/' + enc(l) },
-      h('span', { class: 't' }, laneName(l)), h('span', { class: 'm' }, `${laneLabel(l) ? laneLabel(l) + '・' : ''}${counts.get(l).toLocaleString()} 則`)))));
+      h('span', { class: 't' }, laneName(l)), h('span', { class: 'm' }, `${laneName(l) !== l ? l + '・' : ''}${counts.get(l).toLocaleString()} 則`)))));
     if (g.name === '/') kids.push(h('details', { class: 'aux' }, h('summary', null, `/（repo 根目錄下的資料夾，${lanes.length} 個）`), rows));
     else kids.push(secTitle(g.name), rows);
   }
@@ -641,7 +640,7 @@ async function viewLane(arg) {
       && (!state.written || lane !== ui.journal_lane || d.w) && (!state.area || (state.area === '-' ? !areasOf(d).length : areasOf(d).includes(state.area)))
       && (!state.unrev || d.unrev) && (!state.tm || d.tm)));
     list.replaceChildren(); shown = 0; add();
-    sub.textContent = `${laneLabel(lane) ? laneLabel(lane) + '・' : ''}${pool.length.toLocaleString()} 則${SORTS.length ? '' : '・' + sortLabel()}`;
+    sub.textContent = `${laneName(lane) !== lane ? lane + '・' : ''}${pool.length.toLocaleString()} 則${SORTS.length ? '' : '・' + sortLabel()}`;
   };
   const add = () => {
     for (const d of pool.slice(shown, shown + 100)) {
