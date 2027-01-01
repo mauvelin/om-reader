@@ -66,6 +66,9 @@ async function dyTry(out, btn, fn) {
 }
 
 /* ── 兩台同時改過：兩版都給看，由使用者選 ── */
+// 複選的項目存的是選項 id 的清單
+const dyPicked = (f, ids) => ids.map((i) => { const o = ((f && f.options) || []).find((x) => x.id === i); return o ? o.label : i; }).join('、');
+const dyValText = (e) => (Array.isArray(e.value) ? dyPicked(dyField(e.field), e.value) : e.value);
 const dyMasked = (e) => !dyShown && !e.deleted && (e.kind === 'expense' || (e.kind === 'daily' && dyIsPrivate(e.field)));
 function dyDescribe(e) {
   if (e.deleted) return '（刪除）';
@@ -73,7 +76,7 @@ function dyDescribe(e) {
   if (dyMasked(e)) return DY_MASK;
   if (e.value === true) return '有';
   if (e.value === false) return '沒有記';
-  return e.kind === 'daily' ? e.value : e.text;
+  return e.kind === 'daily' ? dyValText(e) : e.text;
 }
 function dyConflict(x) {
   const all = [x.e, ...x.rivals], base = dyBase(x.e.id);
@@ -206,6 +209,37 @@ function dyDaily(day) {
         try { await dySave({ id, kind: 'daily', day, field: f.id, value: val !== true }); } catch (e) { dyToast(e.message || String(e)); }
         dyRefresh();
       });
+      row.append(name, b);
+      return row;
+    }
+    if (f.type === 'multi') {
+      const had = Array.isArray(val) ? val : [];
+      const say = hide ? '顯示' : had.length ? dyPicked(f, had) : val === true ? '有' : '選一下';
+      const b = h('button', { type: 'button', class: 'dy-open' + (val && !hide ? '' : ' empty'), 'aria-label': `${f.label}：${say}` }, h('span', { class: 'dy-text' }, say));
+      // 點開列出全部選項，點一下就存；「收起」只是收起來
+      const open = () => {
+        const on = new Set(had);
+        const opts = (f.options || []).slice();
+        for (const i of had) if (!opts.some((o) => o.id === i)) opts.push({ id: i, label: i });
+        let base = dyBase(id), job = Promise.resolve();
+        const box = h('div', { class: 'dy-chips', role: 'group', 'aria-label': f.label }, opts.map((o) => {
+          const c = h('button', { type: 'button', class: 'filter', 'aria-pressed': String(on.has(o.id)) }, o.label);
+          c.addEventListener('click', () => {
+            if (on.has(o.id)) on.delete(o.id); else on.add(o.id);
+            c.setAttribute('aria-pressed', String(on.has(o.id)));
+            const value = opts.filter((x) => on.has(x.id)).map((x) => x.id);
+            job = job.then(async () => {   // 連點好幾個時依序存
+              const e = { id, kind: 'daily', day, field: f.id };
+              await (value.length ? dySave({ ...e, value }, base) : dyDelete(e, base));
+              base = dyBase(id);
+            }).catch((e) => dyToast(e.message || String(e)));
+          });
+          return c;
+        }));
+        row.classList.add('dy-edit');
+        row.replaceChildren(name, h('div', { class: 'dy-write' }, box, h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: async () => { await job; row.classList.remove('dy-edit'); dyRefresh(); } }, '收起'))));
+      };
+      b.addEventListener('click', () => { if (hide) { dyShown = true; dyRefresh(); } else open(); });
       row.append(name, b);
       return row;
     }

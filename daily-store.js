@@ -121,7 +121,7 @@ function dyValid(e) {
   if (Number.isNaN(Date.parse(e.at || e.created_at))) return false;
   if (e.deleted) return true;
   if (e.kind === 'expense') return typeof e.amount === 'number' && Number.isFinite(e.amount) && e.amount > 0;
-  if (e.kind === 'daily') return typeof e.field === 'string' && (typeof e.value === 'string' || typeof e.value === 'boolean');
+  if (e.kind === 'daily') return typeof e.field === 'string' && (typeof e.value === 'string' || typeof e.value === 'boolean' || (Array.isArray(e.value) && e.value.every((x) => typeof x === 'string')));
   return typeof e.text === 'string';
 }
 const dyT = (e) => Date.parse(e.at || e.created_at);
