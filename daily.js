@@ -13,8 +13,8 @@ let dyShown = false;
 let dyUndo = null;
 LOCK_HOOKS.push(() => { dyShown = false; const t = $('.dy-toast'); if (t) t.remove(); });
 window.addEventListener('hashchange', (ev) => { if (![ev.oldURL, ev.newURL].every((u) => /#\/accounts?(\/|$)/.test(u))) dyShown = false; const t = $('.dy-toast'); if (t) t.remove(); });
-// 切到別的 App 就遮回去（App 切換畫面會留一張縮圖），回來要再點一次
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && dyShown) { dyShown = false; dyRefresh(); } });
+// 切到別的 App 就遮回去（App 切換畫面會留一張縮圖），回來要再點一次。打開來改的那一筆帳也收起來：欄位裡看得到金額，改到一半的內容有草稿
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && (dyShown || $('.dy-ledger .dy-form'))) { dyShown = false; dyRefresh(); } });
 
 function dyToast(text, undo) {
   const old = $('.dy-toast');
@@ -40,11 +40,18 @@ DYS.listeners.add(() => {
   if ($('.dy-edit', dyPaint.root)) return;
   dyRefresh();
 });
+// 清單頁離開再回來，要在原本的位置。只記條件和捲動位置，不留整個畫面（裡面可能有已經顯示的金額）；上鎖就忘掉
+const dyKept = new Map();
+LOCK_HOOKS.push(() => dyKept.clear());
+function dyKeep(hash, init) { if (!dyKept.has(hash)) dyKept.set(hash, Object.assign({ y: 0 }, init)); return dyKept.get(hash); }
+function dyLeave(hash) { const k = dyKept.get(hash); if (k && KEY && dyPaint && view.contains(dyPaint.root)) k.y = window.scrollY; }   // app.js 換頁前呼叫
+function dyBackTo(k) { if (k.y) requestAnimationFrame(() => window.scrollTo(0, k.y)); }
 function dySyncLine() {
   const n = dyPending(), last = DYS.last;
   const p = h('p', { class: 'dy-sync muted', role: 'status' });
   if (last && last.off) p.append(h('span', null, n ? `目前只存在${HERE}。` : `還沒設定同步，寫的內容只會存在${HERE}。`), h('a', { href: '#/settings?daily' }, '設定同步'));
-  else if (last && !last.ok) { p.classList.add('warn'); p.append(h('span', null, `${n ? `${n} 則還沒送出。` : ''}${last.msg}`)); } else if (n) p.append(`${n} 則還沒送出`);
+  // 正在送的時候不說：這一行出現又消失，下面的項目會跳動，連著點容易點錯。送不出去才說
+  else if (last && !last.ok) { p.classList.add('warn'); p.append(h('span', null, `${n ? `${n} 則還沒送出。` : ''}${last.msg}`)); }
   else p.hidden = true;
   return p;
 }
@@ -306,9 +313,9 @@ async function viewToday(qs) {
 async function viewDiary() {
   await dyLoad();
   const root = h('div', { class: 'daily' });
-  const q = h('input', { type: 'search', placeholder: '找寫過的字', 'aria-label': '找寫過的字', autocomplete: 'off', enterkeyhint: 'search' });
+  const keep = dyKeep('#/diary', { word: '', limit: 40 });
+  const q = h('input', { type: 'search', placeholder: '找寫過的字', 'aria-label': '找寫過的字', autocomplete: 'off', enterkeyhint: 'search', value: keep.word });
   const list = h('div');
-  let limit = 40;
   const paint = async () => {
     const word = q.value.trim().toLowerCase();
     const days = new Map();
@@ -319,17 +326,18 @@ async function viewDiary() {
       days.get(x.e.day).push(x.e);
     }
     const keys = [...days.keys()].sort().reverse();
-    const rows = keys.slice(0, limit).map((d) => h('li', null, h('a', { class: 'item', href: `#/today?d=${d}` },
+    const rows = keys.slice(0, keep.limit).map((d) => h('li', null, h('a', { class: 'item', href: `#/today?d=${d}` },
       h('span', { class: 't' }, `${dyDayText(d)}　星期${WEEK[dyDate(d).getDay()]}`),
       days.get(d).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).map((e) => h('span', { class: 'snip' }, e.text)))));
     list.replaceChildren(keys.length ? h('ul', { class: 'list' }, rows) : h('p', { class: 'muted' }, word ? '沒有找到。' : '還沒有寫過日記。'),
-      keys.length > limit ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => { limit += 40; paint(); } }, '看更早的')) : '');
+      keys.length > keep.limit ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => { keep.limit += 40; paint(); } }, '看更早的')) : '');
   };
-  q.addEventListener('input', () => { limit = 40; paint(); });
+  q.addEventListener('input', () => { keep.word = q.value; keep.limit = 40; paint(); });
   root.append(h('h1', null, '以前的日記'), h('div', { class: 'field' }, q), list);
   dyPaint = { root, fn: paint };
   await paint();
   setView(root);
+  dyBackTo(keep);
 }
 
 /* ════════ 記帳 ════════ */
@@ -414,8 +422,8 @@ async function viewMoney(qs) {
       if (e.day !== last) { last = e.day; list.append(h('li', { class: 'dy-dayline' }, `${dyDayText(e.day)}　星期${WEEK[dyDate(e.day).getDay()]}`)); }
       if (x.rivals.length) { list.append(h('li', null, dyConflict(x))); continue; }
       const li = h('li');
-      const edit = () => { li.replaceChildren(dyForm(e, e.day, () => { li.replaceChildren(); dyRefresh(); })); };
-      li.append(h('button', { type: 'button', class: 'dy-open dy-exp', 'aria-label': '修改這一筆', onclick: edit },
+      const edit = () => { li.replaceChildren(dyForm(e, e.day, (rec) => { li.replaceChildren(); dyRefresh(); if (rec) dyToast('已改好', () => dySave(e)); })); };   // 換掉「已記下」的復原，不然按下去會刪掉整筆
+      li.append(h('button', { type: 'button', class: 'dy-open dy-exp', 'aria-label': '修改這一筆', onclick: () => { const t = $('.dy-toast'); if (t) t.remove(); edit(); } },
         h('span', { class: 'dy-what' }, h('span', { class: 't' }, e.title || dyLabel('categories', e.cat)), h('span', { class: 'm' }, (e.title ? dyLabel('categories', e.cat) + '・' : '') + dyLabel('payments', e.pay))),
         h('span', { class: 'dy-num' }, dyShown ? dyMoney(e.amount) : DY_MASK)));
       if (dyShown && dyDraftOf('money:' + e.id)) edit();   // 遮住時不自己打開：欄位裡看得到金額

@@ -33,14 +33,23 @@ const lgNum = (n) => (n < 0 ? '−' : '') + dyMoney(Math.abs(n));
 const lgSigned = (n) => (n > 0 ? '+' : '') + lgNum(n);
 const lgCur = (c) => (c === 'TWD' ? 'NT$' : c);
 const lgAsOf = (d) => h('p', { class: 'muted lg-asof' }, `資料到 ${new Date(d.at).toLocaleString('zh-TW', { dateStyle: 'medium', timeStyle: d.at.length > 10 ? 'short' : undefined })}。之後的變動和手機上記的帳不在這裡。`);
-// 關鍵字：空格隔開的每個字都要有；打數字也找得到金額
+// 帳本裡的分類和付款是代碼，畫面上和記帳頁用同一組名稱；設定裡沒有的就照原樣
+const lgCat = (r) => (r.cat ? dyLabel('categories', r.cat) : '');
+const lgPay = (r) => (r.pay ? dyLabel('payments', r.pay) : '');
+// 一個字是不是日期：2026、2026-12、2026/12/22、12/22、12月、12月22日
+function lgDate(w) {
+  const m = /^(?:(20\d\d)(?:[-/年]|$))?(?:(\d{1,2})(?:月|$|(?=[-/])))?(?:[-/]?(\d{1,2})日?)?$/.exec(w);
+  if (!m || !(m[1] || (m[2] && /[-/月]/.test(w)))) return null;
+  return [m[1], m[2], m[3]].map((x) => (x ? dyPad(Number(x)) : ''));
+}
+// 關鍵字：空格隔開的每個字都要有；字、金額、日期都認（「NT$1,280」「1280元」「12 月」也行）
 function lgMatch(word) {
-  const ws = word.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return (r, text) => ws.every((w) => {
-    if (text.toLowerCase().includes(w)) return true;
-    const n = w.replace(/,/g, '');
-    return /^\d+(\.\d+)?$/.test(n) && r.amount != null && Math.abs(r.amount) === Number(n);
+  const ws = word.trim().toLowerCase().replace(/(\d)\s+(?=[年月日元])/g, '$1').replace(/(nt\$|\$)\s+/g, '$1').split(/\s+/).filter(Boolean).map((w) => {
+    const n = w.replace(/^[-−+]?(nt)?\$?[-−+]?/, '').replace(/元$/, '').replace(/,/g, '');
+    return { w, n: /^\d+(\.\d+)?$/.test(n) ? Number(n) : null, d: lgDate(w) };
   });
+  return (r, text) => ws.every(({ w, n, d }) => text.toLowerCase().includes(w) || (n != null && r.amount != null && Math.abs(r.amount) === n)
+    || (d && (!d[0] || r.day.slice(0, 4) === d[0]) && (!d[1] || r.day.slice(5, 7) === d[1]) && (!d[2] || r.day.slice(8) === d[2])));
 }
 function lgRows(rows, limit, line) {
   const ul = h('ul', { class: 'dy-ledger' });
@@ -75,17 +84,17 @@ function lgEmpty(on) {
 async function viewAccounts() {
   const d = await ledger();
   if (!d) return lgEmpty('accounts');
+  const keep = dyKeep('#/accounts', { open: false });
   const root = h('div', { class: 'daily' });
   const old = dyShift(dyDay(), -365);
   const idle = (a) => !a.rows.length || a.rows[0].day < old;
   const row = (a) => h('li', null, h('a', { class: 'lg-acc', href: '#/account/' + a.id },
     h('span', { class: 'dy-what' }, h('span', { class: 't' }, a.name), h('span', { class: 'm' }, a.rows.length ? `最近 ${dyDayText((a.rows.find((r) => !r.later) || a.rows[0]).day)}` : '沒有進出', a.off ? '・餘額和來源不同' : '')),
     h('span', { class: 'dy-num' }, dyShown ? h('span', { class: 'lg-cur' }, lgCur(a.cur)) : null, dyShown ? lgNum(a.bal) : DY_MASK)));
-  let open = false;
   const paint = async () => {
     const quiet = d.accounts.filter(idle);
-    const more = quiet.length ? h('details', { class: 'set-more', open }, h('summary', null, `一年以上沒有進出（${quiet.length}）`), h('ul', { class: 'lg-accs' }, quiet.map(row))) : '';
-    if (more) more.addEventListener('toggle', () => { open = more.open; });
+    const more = quiet.length ? h('details', { class: 'set-more', open: keep.open }, h('summary', null, `一年以上沒有進出（${quiet.length}）`), h('ul', { class: 'lg-accs' }, quiet.map(row))) : '';
+    if (more) more.addEventListener('toggle', () => { keep.open = more.open; });
     root.replaceChildren(dySeg('accounts'), h('div', { class: 'dy-head' }, h('h1', { class: 'lg-h1' }, '帳戶餘額'), dyReveal('顯示金額')),
       ...d.sections.map((s) => {
         const list = d.accounts.filter((a) => a.sec === s.id && !idle(a));
@@ -95,6 +104,7 @@ async function viewAccounts() {
   dyPaint = { root, fn: paint };
   await paint();
   setView(root);
+  dyBackTo(keep);
 }
 async function viewAccount(id) {
   const d = await ledger();
@@ -105,7 +115,7 @@ async function viewAccount(id) {
   let word = '', limit = 60;
   const paint = async () => {
     const hit = lgMatch(word);
-    const rows = word.trim() ? a.rows.filter((r) => hit(r, `${r.title} ${r.type} ${r.day}`)) : a.rows;
+    const rows = word.trim() ? a.rows.filter((r) => hit(r, `${r.title} ${r.type}`)) : a.rows;
     head.replaceChildren(h('div', { class: 'dy-head' }, h('h1', { class: 'lg-h1' }, a.name), dyReveal('顯示金額')),
       h('p', { class: 'lg-bal' }, h('span', { class: 'lg-cur' }, lgCur(a.cur)), dyShown ? lgNum(a.bal) : DY_MASK),
       a.off ? h('p', { class: 'dy-sync warn' }, '逐筆加起來的餘額和來源不同，先別當作準確的數字。') : '');
@@ -120,32 +130,33 @@ async function viewAccount(id) {
 
 /* ════════ 交易紀錄 ════════ */
 async function viewLedger() {
+  await dyLoad();
   const d = await ledger();
   if (!d) return lgEmpty('ledger');
+  const keep = dyKeep('#/ledger', { limit: 60 });
   const root = h('div', { class: 'daily' });
   const tools = h('div'), list = h('div');
   const uniq = (rows, f) => { const m = new Map(); for (const r of rows) { const v = f(r); if (v) m.set(v, (m.get(v) || 0) + 1); } return [...m].sort((x, y) => y[1] - x[1]).map((x) => x[0]); };
   const years = [...new Set([...d.tx, ...d.moves].map((r) => r.day.slice(0, 4)))].sort().reverse();
   const cats = uniq(d.tx, (r) => r.cat), pays = uniq(d.tx, (r) => r.pay), types = uniq(d.moves, (r) => r.type);
-  let limit = 60;
-  const set = (k, v) => { lgF[k] = v; if (k === 'year' && !v) lgF.month = ''; limit = 60; if (k !== 'word') drawTools(); paint(); };
+  const set = (k, v) => { lgF[k] = v; if (k === 'year' && !v) lgF.month = ''; keep.limit = 60; if (k !== 'word') drawTools(); paint(); };
   const chips = h('div', { class: 'dy-chips', role: 'group', 'aria-label': '種類' });
   const search = lgSearch('店名、項目或金額', lgF.word, (v) => set('word', v));
-  const clear = h('button', { type: 'button', class: 'btn quiet', onclick: () => { lgF = Object.assign(lgNew(), { kind: lgF.kind }); search.value = ''; limit = 60; drawTools(); paint(); } }, '清除條件');
+  const clear = h('button', { type: 'button', class: 'btn quiet', onclick: () => { lgF = Object.assign(lgNew(), { kind: lgF.kind }); search.value = ''; keep.limit = 60; drawTools(); paint(); } }, '清除條件');
   const drawTools = () => {
     const f = lgF;
     tools.replaceChildren(h('div', { class: 'lg-filters' },
       lgSelect('年', '每一年', years.map((y) => [y, y + ' 年']), f.year, (v) => set('year', v)),
       f.year ? lgSelect('月', '整年', Array.from({ length: 12 }, (_, i) => [dyPad(i + 1), `${i + 1} 月`]), f.month, (v) => set('month', v)) : null,
-      f.kind === 'tx' ? [lgSelect('分類', '全部分類', cats, f.cat, (v) => set('cat', v)), lgSelect('付款方式', '全部付款方式', pays, f.pay, (v) => set('pay', v))]
+      f.kind === 'tx' ? [lgSelect('分類', '全部分類', cats.map((c) => [c, lgCat({ cat: c })]), f.cat, (v) => set('cat', v)), lgSelect('付款方式', '全部付款方式', pays.map((c) => [c, lgPay({ pay: c })]), f.pay, (v) => set('pay', v))]
         : [lgSelect('帳戶', '全部帳戶', d.accounts.filter((a) => a.rows.length).map((a) => [a.id, `${a.name}${a.cur === 'TWD' ? '' : `（${a.cur}）`}`]), f.acc, (v) => set('acc', v)), lgSelect('進出種類', '全部種類', types, f.type, (v) => set('type', v))]));
   };
   const paint = async () => {
     const f = lgF, hit = lgMatch(f.word), when = f.year + (f.year && f.month ? '-' + f.month : '');
-    const tx = d.tx.filter((r) => r.day.startsWith(when) && (!f.cat || r.cat === f.cat) && (!f.pay || r.pay === f.pay) && hit(r, `${r.title} ${r.cat} ${r.pay} ${r.day}`));
-    const mv = d.moves.filter((r) => r.day.startsWith(when) && (!f.acc || r.acc.id === f.acc) && (!f.type || r.type === f.type) && hit(r, `${r.title} ${r.type} ${r.acc.name} ${r.day}`));
+    const tx = d.tx.filter((r) => r.day.startsWith(when) && (!f.cat || r.cat === f.cat) && (!f.pay || r.pay === f.pay) && hit(r, `${r.title} ${r.cat} ${lgCat(r)} ${r.pay} ${lgPay(r)}`));
+    const mv = d.moves.filter((r) => r.day.startsWith(when) && (!f.acc || r.acc.id === f.acc) && (!f.type || r.type === f.type) && hit(r, `${r.title} ${r.type} ${r.acc.name}`));
     chips.replaceChildren(...[['tx', '消費', tx], ['mv', '帳戶進出', mv]].map(([k, t, rows]) => h('button', { type: 'button', class: 'filter', 'aria-pressed': String(f.kind === k), onclick: () => set('kind', k) }, `${t} ${rows.length.toLocaleString('en-US')}`)));
-    const rows = f.kind === 'tx' ? tx : mv;
+    const [rows, other] = f.kind === 'tx' ? [tx, mv] : [mv, tx];
     clear.hidden = !(f.word || f.year || f.cat || f.pay || f.acc || f.type);
     const sum = (g) => lgNum(Math.round(rows.reduce((s, r) => s + (g(r.amount || 0) ? r.amount || 0 : 0), 0) * 100) / 100);
     const acc = f.acc && d.accounts.find((a) => a.id === f.acc);
@@ -153,15 +164,17 @@ async function viewLedger() {
     const total = !rows.length ? '' : f.kind === 'tx' ? (dyShown ? `合計 NT$ ${sum(() => true)}` : `合計 ${DY_MASK}`)
       : acc ? (dyShown ? `進 ${sum((n) => n > 0)}・出 ${sum((n) => n < 0).slice(1) || '0'}` : `進出 ${DY_MASK}`) : '';
     list.replaceChildren(h('div', { class: 'lg-sum' }, h('span', { class: 'lg-total' }, total), clear, rows.length ? dyReveal('顯示金額') : null),
-      rows.length ? lgRows(rows, limit, f.kind === 'tx'
-        ? (r) => [r.title || r.cat || '沒有名稱', [r.cat, r.pay].filter(Boolean).join('・'), r.amount == null ? '沒填金額' : dyShown ? lgNum(r.amount) : DY_MASK]
+      rows.length ? lgRows(rows, keep.limit, f.kind === 'tx'
+        ? (r) => [r.title || lgCat(r) || '沒有名稱', [lgCat(r), lgPay(r)].filter(Boolean).join('・'), r.amount == null ? '沒填金額' : dyShown ? lgNum(r.amount) : DY_MASK]
         : (r) => [r.title || r.type, `${r.acc.name}・${r.type}`, dyShown ? lgSigned(r.amount) : DY_MASK, r.acc.cur === 'TWD' ? '' : r.acc.cur])
-        : h('p', { class: 'muted' }, '沒有找到。'),
-      lgMore(rows.length, limit, () => { limit += 100; paint(); }));
+        : other.length ? h('p', { class: 'lg-else' }, h('span', { class: 'muted' }, `${f.kind === 'tx' ? '消費' : '帳戶進出'}裡沒有。`), h('button', { type: 'button', class: 'btn', onclick: () => set('kind', f.kind === 'tx' ? 'mv' : 'tx') }, `看${f.kind === 'tx' ? '帳戶進出' : '消費'}的 ${other.length.toLocaleString('en-US')} 筆`))
+          : h('p', { class: 'muted' }, '沒有找到。'),
+      lgMore(rows.length, keep.limit, () => { keep.limit += 100; paint(); }));
   };
   drawTools();
   root.append(dySeg('ledger'), h('h1', { class: 'dy-h1' }, '交易紀錄'), h('div', { class: 'field' }, search), chips, tools, list, lgAsOf(d));
   dyPaint = { root, fn: paint };
   await paint();
   setView(root);
+  dyBackTo(keep);
 }

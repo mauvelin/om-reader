@@ -240,6 +240,7 @@ async function route() {
     if (!hasLock) return viewSetupLock();
     if (!KEY) return viewLock();
     if (!hash.startsWith('#/s/')) $('#q').value = '';
+    if (curHash && curHash !== hash) dyLeave(curHash);
     stashView();
     curHash = hash;
     if (restoreView(hash)) return;
