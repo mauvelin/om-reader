@@ -1176,14 +1176,15 @@ async function viewSearch(q) {
   if (!cat) return emptyState();
   const fq = findQuery(q), terms = fq.words;
   const { paths, toks } = await search(q);
-  if (!toks.length || (terms.length === 1 && [...terms[0]].length === 1)) {
+  const own = await searchDaily(q, fq).catch(() => []);   // 日記和帳
+  if (!own.length && (!toks.length || (terms.length === 1 && [...terms[0]].length === 1))) {
     return setView(h('h1', null, '搜尋'), h('p', { class: 'empty-box' }, '請輸入至少兩個字。', h('br'), FIND_TIP));
   }
   const ql = q.trim().toLowerCase();
   const rank = (d) => { const t = docTitle(d).toLowerCase(); return t === ql ? 0 : fq.has(t) ? 1 : 2; };
   const cands = paths.map((p) => cat.byPath.get(p)).filter(Boolean);
   cands.sort((a, b) => rank(a) - rank(b) || String(b.d || '').localeCompare(String(a.d || '')));
-  const extra = await searchCoursesPractice(fq);   // 課程與練習（不在全文索引裡）：列在最上面、帶小標籤
+  const extra = [...(toks.length ? await searchCoursesPractice(fq) : []), ...own];   // 課程與練習（不在全文索引裡）：列在最上面、帶小標籤
   if (!cands.length && !extra.length) return setView(h('h1', null, `「${q}」`), h('p', { class: 'empty-box' }, '沒有找到。'));
   const laneCountsQ = new Map();
   for (const d of cands) laneCountsQ.set(d.l, (laneCountsQ.get(d.l) || 0) + 1);
@@ -1210,13 +1211,13 @@ async function viewSearch(q) {
       const hit = lx ? transcriptHits(text, fq, lx.lesson) : null;
       list.append(hit ? lessonHitLink(lx, hit, terms) : itemLink(d, sn ? h('span', { class: 'snip' }, ...sn) : null, { q: terms.join(' ') }));
     }
-    info.textContent = `${state.shown + (state.lane ? 0 : extra.filter((x) => !x.classList.contains('muted')).length)} 則${state.cursor < all.length ? `・還有 ${all.length - state.cursor} 則待比對` : ''}`;
+    info.textContent = `${state.shown + (state.lane ? 0 : extra.filter((x) => !x.classList.contains('more')).length)} 則${state.cursor < all.length ? `・還有 ${all.length - state.cursor} 則待比對` : ''}`;
     if (!state.shown && state.cursor >= all.length && (state.lane || !extra.length)) list.replaceChildren(h('li', { class: 'empty' }, '沒有找到。'));
     more.hidden = state.cursor >= all.length;
   };
   more.addEventListener('click', page);
   const render = () => { list.replaceChildren(...(state.lane ? [] : extra)); state.cursor = 0; state.shown = 0; return page(); };
-  chipRow.append(h('button', { type: 'button', class: 'filter', 'aria-pressed': 'true', onclick: (e) => pick(e, null) }, `全部 ${cands.length + extra.length}`),
+  chipRow.append(h('button', { type: 'button', class: 'filter', 'aria-pressed': 'true', onclick: (e) => pick(e, null) }, `全部 ${cands.length + extra.filter((x) => !x.classList.contains('more')).length}`),
     ...[...laneCountsQ].sort((a, b) => b[1] - a[1]).map(([l, c]) => h('button', { type: 'button', class: 'filter', 'aria-pressed': 'false', onclick: (e) => pick(e, l) }, `${laneName(l)} ${c}`)));
   function pick(e, lane) {
     state.lane = lane;

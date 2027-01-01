@@ -84,6 +84,17 @@ function lgRows(rows, limit, line) {
   }
   return ul;
 }
+// 點一列消費：下面出現「再記一筆」，一次只開一列
+function lgTap(li, r) {
+  li.prepend(h('button', { type: 'button', class: 'lg-tap', 'aria-label': `${r.title || lgCat(r) || '這一筆'}：再記一筆`, 'aria-expanded': 'false', onclick: (ev) => {
+    const b = ev.currentTarget, open = b.getAttribute('aria-expanded') === 'true';
+    document.querySelectorAll('.lg-again').forEach((x) => { x.previousSibling.firstChild.setAttribute('aria-expanded', 'false'); x.remove(); });
+    if (open) return;
+    b.setAttribute('aria-expanded', 'true');
+    li.after(h('li', { class: 'lg-again' }, h('button', { type: 'button', class: 'btn', onclick: () => dyReuse(r) }, svgIcon('again'), '再記一筆')));
+  } }));
+  return li;
+}
 const lgMore = (n, limit, go) => (n > limit ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'icon-btn', 'aria-label': '看更早的', onclick: go }, svgIcon('down'))) : '');
 function lgSelect(name, all, values, value, on) {
   const s = h('select', { 'aria-label': name }, h('option', { value: '' }, all), values.map((v) => { const [id, t] = Array.isArray(v) ? v : [v, v]; return h('option', { value: id, selected: id === value }, t); }));
@@ -228,9 +239,10 @@ async function viewLedger() {
     const ic = f.kind === 'tx' ? dyIcon(dyOpt('categories', r.cat), true) || h('span', { class: 'dy-ico' }) : null;
     const meta = f.kind === 'tx' ? [ic.firstChild ? '' : lgCat(r), lgPay(r)] : [r.acc.name, r.type];
     if (r.later && f.group !== 'month') meta.push('還沒到');
-    return h('li', { class: 'lg-row' }, h('span', { class: 'dy-when' }, `${Number(r.day.slice(5, 7))}/${Number(r.day.slice(8))}`, f.group === 'month' || f.group === 'year' ? null : h('span', { class: 'm' }, r.day.slice(0, 4))), ic,
+    const li = h('li', { class: 'lg-row' }, h('span', { class: 'dy-when' }, `${Number(r.day.slice(5, 7))}/${Number(r.day.slice(8))}`, f.group === 'month' || f.group === 'year' ? null : h('span', { class: 'm' }, r.day.slice(0, 4))), ic,
       h('span', { class: 'dy-what' }, h('span', { class: 't' }, r.title || (f.kind === 'tx' ? lgCat(r) || '沒有名稱' : r.type)), h('span', { class: 'm' }, meta.filter(Boolean).join('・'))),
       h('span', { class: 'dy-num' }, f.kind === 'mv' ? lgAmt(r.amount) : r.amount == null ? '沒填金額' : lgNum(r.amount), f.kind === 'mv' && r.acc.cur !== 'TWD' ? h('span', { class: 'm' }, r.acc.cur) : null));
+    return f.kind === 'tx' ? lgTap(li, r) : li;
   };
   // 依月份、不分組：全部攤開，一次多看一段。其他分組：先收著，一眼看各組小計，點開才列
   const list = (rows, one) => {
@@ -304,4 +316,90 @@ async function viewLedger() {
   await paint();
   setView(root);
   dyBackTo(keep);
+}
+
+/* ════════ 月小結：這個月花了多少、和上個月比、各分類多了還是少了 ════════ */
+// 帳本加上手機記的；同一天、同金額的當成同一筆，不重複算
+function lgSpend(d) {
+  const book = d ? d.tx.filter((r) => r.amount != null) : [], seen = new Map(), k = (r) => r.day + '|' + r.amount;
+  for (const r of book) seen.set(k(r), (seen.get(k(r)) || 0) + 1);
+  const mine = dyList((e) => e.kind === 'expense').map((x) => x.e).filter((e) => { const n = seen.get(k(e)) || 0; if (n) seen.set(k(e), n - 1); return !n; });
+  return [...book.map((r) => ({ ...r, book: true })), ...mine];
+}
+const lgMonthShift = (m, n) => { const [y, x] = m.split('-').map(Number), t = new Date(y, x - 1 + n, 1); return `${t.getFullYear()}-${dyPad(t.getMonth() + 1)}`; };
+// 這個月還沒過完：上個月也只算到同一天，才能比
+function lgMonthSum(rows, month, today) {
+  const now = month === today.slice(0, 7), prev = lgMonthShift(month, -1), cut = now ? today.slice(8) : '31';
+  const cats = new Map();
+  let a = 0, b = 0, mine = 0;
+  for (const r of rows) {
+    const m = r.day.slice(0, 7), i = m === month ? 0 : m === prev ? 1 : -1;
+    if (i < 0 || r.day.slice(8) > cut) continue;
+    const c = lgCatId(r.cat) || '', x = cats.get(c) || [0, 0, 0];
+    x[i] += r.amount;
+    if (!i) { a += r.amount; if (r.book) x[2]++; else mine++; } else b += r.amount;
+    cats.set(c, x);
+  }
+  return { now, prev, a: lgRound(a), b: lgRound(b), mine, cats: [...cats].map(([c, [x, y, n]]) => ({ c, a: lgRound(x), b: lgRound(y), book: n })).sort((x, y) => y.a - x.a || y.b - x.b) };
+}
+async function viewMonth(qs) {
+  await dyLoad();
+  const d = await ledger(), today = dyDay(), nowM = today.slice(0, 7), ask = dyParam(qs, 'm');
+  let month = /^\d{4}-(0[1-9]|1[0-2])$/.test(ask) && ask <= nowM ? ask : nowM;
+  const root = h('div', { class: 'daily' }), box = h('div', { class: 'dy-mbox' });
+  const step = (n) => (n > 0 && month >= nowM ? null : () => { month = lgMonthShift(month, n); history.replaceState(history.state, '', '#/month' + (month === nowM ? '' : '?m=' + month)); paint(); });
+  dySwipe(box, step);
+  const diff = (n) => (n ? lgSigned(n) : '一樣');
+  const open = (x) => {   // 點一個分類：到查帳看那個月的那一類；只有手機記的就到記帳那個月
+    if (!x.book) { location.hash = '#/money' + (month === nowM ? '' : '?m=' + month); return; }
+    lgF = Object.assign(lgNew(), { year: month.slice(0, 4), month: month.slice(5), cat: x.c });
+    dyKept.delete('#/ledger');
+    location.hash = '#/ledger';
+  };
+  const paint = async () => {
+    const s = lgMonthSum(lgSpend(d), month, today), top = Math.max(1, ...s.cats.flatMap((x) => [x.a, x.b]));
+    const bar = (n, color, cls) => { const i = h('i', { class: cls }); i.style.setProperty('width', Math.max(0, n / top * 100) + '%'); if (color) i.style.setProperty('background', `var(--ink-${color})`); return i; };
+    const row = (x) => {
+      const o = dyOpt('categories', x.c), color = o && /^[a-z]+$/.test(o.color || '') ? o.color : '';
+      return h('li', null, h('button', { type: 'button', class: 'ms-row', disabled: !x.a, onclick: () => open(x) }, dyIcon(o) || h('span', { class: 'dy-ico' }),
+        h('span', { class: 'ms-body' }, h('span', { class: 'ms-line' }, h('span', { class: 't' }, lgCat({ cat: x.c }) || '沒有分類'), h('span', { class: 'n' }, lgNum(x.a))),
+          h('span', { class: 'ms-line' }, h('span', { class: 'ms-bars', 'aria-hidden': 'true' }, bar(x.a, color, 'now'), bar(x.b, '', 'was')), h('span', { class: 'm' }, diff(lgRound(x.a - x.b)))))));
+    };
+    const pm = `${Number(s.prev.slice(5))} 月`;
+    box.replaceChildren(h('div', { class: 'dy-month' },
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': '前一個月', onclick: () => step(-1)() }, svgIcon('back')),
+        h('h2', null, `${month.slice(0, 4) === nowM.slice(0, 4) ? '' : month.slice(0, 4) + ' 年 '}${Number(month.slice(5))} 月`),
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': '後一個月', disabled: month >= nowM, onclick: () => step(1)() }, svgIcon('chev'))),
+      s.cats.length ? h('div', { class: 'ms-sum' }, h('p', { class: 'lg-bal' }, h('span', { class: 'lg-cur' }, 'NT$'), lgNum(s.a)), h('p', { class: 'muted' }, `比 ${pm}${s.now ? '同期' : ''} ${diff(lgRound(s.a - s.b))}`)) : h('p', { class: 'muted' }, '這個月還沒有帳。'),
+      s.cats.length ? h('ul', { class: 'ms-list' }, s.cats.map(row)) : '',
+      s.mine ? h('p', { class: 'muted lg-asof' }, `其中 ${s.mine} 筆只有在手機記，帳本裡還沒有`) : '');
+  };
+  root.append(dySeg('month'), h('h1', { class: 'vh' }, '月小結'), box, d ? lgAsOf(d) : '');
+  dyPaint = { root, fn: paint };
+  await paint();
+  setView(root);
+}
+
+/* ════════ 頂端的搜尋：日記和帳也一起找（reader.js 的 viewSearch 呼叫） ════════ */
+async function searchDaily(q, fq) {
+  await dyLoad();
+  const out = [], tag = (t) => h('span', { class: 'kind-tag' }, t);
+  const item = (href, t, label, m, snip, go) => h('li', null, h('a', { class: 'item', href, onclick: go || null }, h('span', { class: 't' }, t, tag(label)), m ? h('span', { class: 'm' }, m) : null, snip ? h('span', { class: 'snip' }, snip) : null));
+  const more = (n, t, href, go) => h('li', { class: 'more' }, h('a', { class: 'btn quiet', href, onclick: go }, `${t} ${n.toLocaleString('en-US')}`, svgIcon('chev')));
+  // 日記
+  const text = (e) => (e.kind === 'daily' ? (typeof e.value === 'string' ? e.value : '') : e.text || '');
+  const notes = dyList((e) => (e.kind === 'jot' || e.kind === 'review' || e.kind === 'daily') && text(e) && fq.hits(text(e).toLowerCase())).map((x) => x.e).sort((a, b) => (a.day < b.day ? 1 : -1));
+  for (const e of notes.slice(0, 5)) out.push(item('#/today?d=' + e.day, dyDayText(e.day), '日記', '', text(e).length > 90 ? text(e).slice(0, 90) + '…' : text(e)));
+  if (notes.length > 5) out.push(more(notes.length, '全部日記', '#/diary', () => { dyKept.delete('#/diary'); dyKeep('#/diary', { word: '', limit: 40 }).word = q; }));
+  // 帳：手機記的和帳本；比對規則和查帳頁同一套
+  const hit = lgMatch(q), d = await ledger().catch(() => null);
+  const line = (r) => `${r.title} ${r.cat} ${lgCat(r)} ${r.pay} ${lgPay(r)}`;
+  const mine = dyList((e) => e.kind === 'expense').map((x) => ({ title: '', ...x.e })).filter((r) => hit(r, line(r))).sort((a, b) => (a.day < b.day ? 1 : -1));
+  const book = d ? d.tx.filter((r) => hit(r, line(r))) : [];
+  const toBook = () => { lgF = Object.assign(lgNew(), { word: q }); dyKept.delete('#/ledger'); };
+  const money = (r) => [`${r.title || lgCat(r) || '沒有名稱'}　${r.amount == null ? '' : lgNum(r.amount)}`, '記帳', [r.day.replace(/-/g, '/'), lgCat(r), lgPay(r)].filter(Boolean).join('・')];
+  for (const r of mine.slice(0, 5)) out.push(item('#/money' + (r.day.startsWith(dyDay().slice(0, 7)) ? '' : '?m=' + r.day.slice(0, 7)), ...money(r)));
+  for (const r of book.slice(0, Math.max(0, 5 - mine.length))) out.push(item('#/ledger', ...money(r), '', toBook));
+  if (book.length && mine.length + book.length > 5) out.push(more(book.length, '查帳', '#/ledger', toBook));
+  return out;
 }

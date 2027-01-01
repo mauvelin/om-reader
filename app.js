@@ -68,6 +68,10 @@ async function viewSettings() {
     const rows = [];
     const add = (k, v) => rows.push(h('dt', null, k), h('dd', null, v));
     paintDataLine();
+    if (window.caches) {
+      const v = (await caches.keys().catch(() => [])).map((k) => /^om-reader-v(\d+)$/.exec(k)).filter(Boolean).map((m) => +m[1]);
+      if (v.length) add('App 版本', String(Math.max(...v)));
+    }
     if (navigator.storage && navigator.storage.estimate) {
       try {
         const e = await navigator.storage.estimate();
@@ -259,7 +263,7 @@ async function route() {
     updateChrome(hash, locked);
     if (!hasLock) return viewSetupLock();
     if (!KEY) return viewLock();
-    if (!hash.startsWith('#/s/')) $('#q').value = '';
+    $('#q').value = hash.startsWith('#/s/') ? decodeURIComponent(hash.slice(4)) : '';
     if (curHash && moved) { dyLeave(curHash); posKept.set(curHash, y0); }
     navAgain = moved && (tabBack || !!(history.state && history.state.om));
     tabBack = false;
@@ -285,6 +289,7 @@ async function route() {
     else if (hash.startsWith('#/money')) await viewMoney(hash.split('?')[1] || '');
     else if (hash.startsWith('#/account/')) await viewAccount(hash.slice(10));
     else if (hash.startsWith('#/ledger')) await viewLedger();
+    else if (hash.startsWith('#/month')) await viewMonth(hash.split('?')[1] || '');
     else if (hash.startsWith('#/diary')) await viewDiary();
     else if (hash.startsWith('#/settings')) await viewSettings();
     else await viewHome();
@@ -294,6 +299,8 @@ async function route() {
     setView(h('h1', null, '出錯了'), h('pre', { class: 'raw wrap' }, String(e && e.stack || e)));
   } finally {
     if (my < routeDone) setTimeout(route, 0); else routeDone = my;
+    newverShow();
+    if (KEY) placeSave(hash, false);
   }
 }
 $('#qform').addEventListener('submit', (e) => {
@@ -313,7 +320,7 @@ function updateChrome(hash, locked) {
   const tab = hash.startsWith('#/courses') || hash.startsWith('#/c/') || hash.startsWith('#/course/') || hash.startsWith('#/lesson/') || hash.startsWith('#/video') ? 'courses'
     : hash.startsWith('#/practice') ? 'practice'
     : /^#\/(today|diary)/.test(hash) ? 'today'
-    : /^#\/(money|account|ledger)/.test(hash) ? 'money'
+    : /^#\/(money|account|ledger|month)/.test(hash) ? 'money'
     : hash.startsWith('#/history') ? 'home'
       : hash.startsWith('#/settings') ? 'settings'
         : hash.startsWith('#/p/') || hash.startsWith('#/s/') ? null : 'home';
@@ -324,7 +331,36 @@ function updateChrome(hash, locked) {
   if (!locked && tab && TAB_MEMORY.has(tab)) tabLast[tab] = hash;
 }
 // 分頁記住上次停在哪一頁（點「課程」回不到正在聽的那一講）：從別的分頁點回來，回到上次那頁；
-// 已經在這個分頁時再點一次，才回到分頁的首頁（iPhone App 的分頁習慣）。只記在記憶體，重開 App 從首頁開始
+// 已經在這個分頁時再點一次，才回到分頁的首頁（iPhone App 的分頁習慣）。只記在記憶體
+/* ── 重開或重新解鎖：離開不到 30 分鐘就回到剛才那一頁和位置，超過就到「今天」。
+   停在哪一頁也算個人內容，加密後才存 ── */
+const PLACE_MS = 30 * 60 * 1000;
+let placeCold = true;   // 這次打開 App 還沒解鎖過
+let placeJob = Promise.resolve();
+const placeBare = () => !location.hash || location.hash === '#' || location.hash === '#/';
+function placeSave(hash, y) {
+  if (!KEY) return;
+  const key = KEY, rec = { hash, y: y === false ? 0 : Math.round(y), at: Date.now() };
+  placeJob = placeJob.then(async () => kvSet('place', await seal(te.encode(JSON.stringify(rec)), key))).catch(() => {});
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') placeSave(curHash || location.hash || '#/', window.scrollY); });
+UNLOCK_HOOKS.push(async () => {
+  const cold = placeCold;
+  placeCold = false;
+  if (cold && !placeBare()) return;   // 指定了頁面：重新載入、從 Google 登入回來、別處的連結
+  if (!cold && typeof playerEl === 'function' && playerEl()) return;   // 播放器還開著：留在原頁
+  const sealed = await kvGet('place');
+  if (!sealed) return;
+  const p = JSON.parse(td.decode(await open_(sealed)));
+  const hash = Date.now() - p.at > PLACE_MS ? '#/today' : cold ? p.hash : '';
+  if (!hash) return;
+  history.replaceState(null, '', hash);
+  if (hash !== '#/today' && p.y) { posKept.set(hash, p.y); tabBack = true; }
+});
+/* ── 有新版：換頁時才出現在上面，不推動正在看的內容；按一下重新載入 ── */
+let newver = false;
+function newverShow() { if (newver) $('#newver').hidden = false; }
+$('#newver').addEventListener('click', async () => { if (KEY && DY) await dyPersist().catch(() => {}); location.reload(); });
 const TAB_MEMORY = new Set(['courses', 'practice']);
 const tabLast = {};
 let curTab = null;
@@ -385,4 +421,12 @@ $('#theme').addEventListener('click', () => {
 
 gTakeReturn();   // 從 Google 登入跳回來：先把 # 後面的 token 取下，路由才不會把它當成頁面
 route();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  const had = !!navigator.serviceWorker.controller;   // 第一次安裝不算有新版
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) newver = true; });
+  let seen = Date.now();
+  navigator.serviceWorker.register('sw.js').then((reg) => {
+    // App 一直留在背景時不會自己查新版：回到畫面、離上次超過半小時就查一次
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - seen > 30 * 60 * 1000) { seen = Date.now(); reg.update().catch(() => {}); } });
+  }).catch(() => {});
+}
