@@ -868,6 +868,25 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
   padding: 2px var(--sp-2) 2px var(--sp-4); min-height: var(--hit); background: var(--card); border: 1px solid var(--line2); box-shadow: var(--shadow-card); font-size: var(--fs-chip); white-space: nowrap; }
 .dy-toast .btn { color: var(--accent); }
 
+/* 首頁：不用卡片和分隔線，靠間距與粗細分層；顏色只在圖示與色點 */
+.home .sec-title { border-bottom: 0; padding-bottom: 0; margin-bottom: var(--sp-1); align-items: center; }
+.home > section:first-of-type .sec-title { margin-top: 0; }
+.home .sec-title > a { display: inline-flex; align-items: center; min-height: var(--hit); margin: -12px 0; padding-left: var(--sp-4); }
+.hm-list { list-style: none; margin: 0; padding: 0; }
+.hm-row { display: flex; gap: var(--sp-3); min-height: var(--hit); padding: var(--sp-2) 0; color: var(--fg); text-decoration: none; }
+.hm-row:active, .hm-card:active { background: var(--chip); }
+.hm-ic { flex: none; width: 22px; height: 1.5em; display: inline-flex; align-items: center; justify-content: center; color: var(--fam-ink, var(--ink-stone)); }
+.hm-ic svg.i { width: 22px; height: 22px; }
+.hm-ic .dot { width: 12px; height: 12px; margin-right: auto; }
+.hm-tx { flex: 1; min-width: 0; }
+.hm-row .t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: var(--fw-strong); line-height: 1.5; overflow-wrap: anywhere; }
+.hm-row .m { display: block; font-size: var(--fs-label); color: var(--muted); line-height: var(--lh-ui); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-links { display: flex; gap: 6px; margin-top: var(--sp-4); }
+.hm-links .filter { flex: 1 1 0; min-width: 0; justify-content: center; padding: 4px 2px; text-decoration: none; white-space: nowrap; }
+.hm-card { display: block; margin-top: var(--sp-2); padding: var(--sp-4); color: var(--fg); text-decoration: none; background: var(--card); border: 1px solid var(--line); }
+.hm-card .t { display: block; font-size: 17px; line-height: 1.7; overflow-wrap: anywhere; }
+.hm-card .m { display: flex; align-items: center; gap: 6px; margin-top: var(--sp-2); font-size: var(--fs-label); color: var(--muted); }
+
 /* 圖示分類（daily.js 的 dyIcon）：顏色只上在圖示 */
 .vh { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 body.away .daily { opacity: 0; }   /* 切到別的 App：縮圖看不到內容；不用 visibility，免得輸入框失去焦點 */

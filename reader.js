@@ -359,53 +359,67 @@ function emptyState() {
     h('a', { class: 'btn primary', href: '#/settings' }, '前往設定'));
 }
 
+/* ── 首頁：接著看、常用文件、一張以前的卡片、新筆記、領域地圖。程式、設定和說明文件的更新不列 ── */
+// 一列：左邊圖示或色點（領域色），右邊標題與一行說明
+function homeRow(href, icon, title, meta, area, onclick) {
+  return h('li', null, areaColor(h('a', { class: 'hm-row', href, onclick: onclick || null },
+    icon ? h('span', { class: 'hm-ic' }, svgIcon(icon)) : h('span', { class: 'hm-ic' }, h('span', { class: 'dot' })),
+    h('span', { class: 'hm-tx' }, h('span', { class: 't' }, title), h('span', { class: 'm' }, meta))), null, area));
+}
+// 筆記、講次、練習合在一起，最近的在前；每一種至少留一列，免得一直看筆記就找不到上到一半的課
+async function homeResume(cat, pinned) {
+  const rows = (await seenRows(cat)).filter((r) => !r.done && !pinned.has(r.p)).sort((a, b) => b.at - a.at);
+  const pick = new Set(['lesson', 'practice', 'note'].map((k) => rows.find((r) => r.k === k)).filter(Boolean));
+  for (const r of rows) { if (pick.size >= 4) break; pick.add(r); }
+  return [...pick].sort((a, b) => b.at - a.at).map((r) => r.home());
+}
 async function viewHome() {
   const cat = await catalog();
   if (!cat) return emptyState();
   const ui = cat.ui || {};
-  const kids = [h('div', { id: 'update-slot' }, updateInfo ? updateBanner() : null)];
+  const kids = [h('h1', { class: 'vh' }, '首頁'), h('div', { id: 'update-slot' }, updateInfo ? updateBanner() : null)];
+  const sec = (title, href, text, ...body) => kids.push(h('section', null, secTitle(title, href, text), ...body));
+  const list = (rows) => h('ul', { class: 'hm-list' }, rows);
   const st = (await kvGet('state')) || {};
   if (st.files) {
     const have = await idbFileCount();
     const missing = st.files - (st.pendingMedia || 0) - have;
     if (missing > 0) kids.push(h('p', { class: 'note' }, `${DEV_KIND} 上少了 ${missing} 個檔（可能被系統清掉了）。到「同步」按「檢查更新」就會補回來。`));
   }
-  // 繼續看
-  // 已經在「常用文件」的頁不重複列
-  const pinnedHome = new Set((ui.home_docs || []).map((x) => x.p));
-  const hist = (await getHistory()).map((x) => cat.byPath.get(x.p)).filter((d) => d && !pinnedHome.has(d.p)).slice(0, 3);
-  if (hist.length) kids.push(secTitle('繼續看', '#/history', '全部看過'), listOf(hist.map((d) => itemLink(d, null, { resume: true }))));
-  if (typeof continueSection === 'function') kids.push(...await continueSection().catch(() => []));
-  if (typeof videosHomeSection === 'function') kids.push(...await videosHomeSection().catch(() => []));   // 最近的影片（videos.js）
-  // 常用文件：資料包 ui.home_docs 指定的 HTML 文件
-  const hdocs = (ui.home_docs || []).map((x) => [x, cat.byPath.get(x.p)]).filter(([, d]) => d);
-  if (hdocs.length) kids.push(secTitle('常用文件'), h('div', { class: 'grid' }, hdocs.map(([x, d]) =>
-    h('a', { class: 'tile', href: pageHref(d.p) }, h('span', { class: 't' }, x.t || docTitle(d)), x.m ? h('span', { class: 'm' }, x.m) : null))));
+  const pins = (ui.home_docs || []).map((x) => [x, cat.byPath.get(x.p)]).filter(([, d]) => d);
+  const resume = await homeResume(cat, new Set(pins.map(([, d]) => d.p))).catch(() => []);
+  if (resume.length) sec('接著看', '#/history', '全部', list(resume));
+  // 常用文件：資料包 ui.home_docs 指定；影片收藏也放這裡
+  const videos = typeof videosCached === 'function' ? await videosCached().catch(() => null) : null;
+  const links = pins.map(([x, d]) => [pageHref(d.p), x.t || docTitle(d)]);
+  if (videos && videos.items.length) links.push(['#/videos', '影片收藏']);
+  if (links.length) kids.push(h('nav', { class: 'hm-links', 'aria-label': '常用文件' }, links.map(([u, t]) => h('a', { class: 'filter', href: u }, t))));
+  // 每天換一張以前寫下的卡片（只挑核可過的）；同一天打開都是同一張
+  const cards = cat.docs.filter((d) => d.k === 'card' && !d.unrev && d.t).sort((a, b) => (a.p < b.p ? -1 : 1));
+  if (cards.length) {
+    const now = new Date(), day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
+    const d = cards[(day * 61) % cards.length];   // 一次跳 61 張，相鄰兩天不會是同一批
+    sec(`今天的${laneName(d.l)}`, '#/l/' + enc(d.l), '全部', areaColor(h('a', { class: 'hm-card', href: pageHref(d.p) },
+      h('span', { class: 't' }, docTitle(d)), h('span', { class: 'm' }, h('span', { class: 'dot' }), [d.ar, String(d.d || '').slice(0, 10)].filter(Boolean).join('・'))), d));
+  }
+  // 新筆記：只列內容（原始筆記、個人、wiki），不列程式、報告和沒填日期的範本
+  const skip = new Set(ui.recent_exclude || []);
+  const fresh = cat.docs.filter((d) => /^(raw|self|wiki)(\/|$)/.test(d.l) && /^\d{4}-/.test(d.d || '') && d.p.endsWith('.md') && !skip.has(d.l) && !isAux(d))
+    .sort((a, b) => String(b.d).localeCompare(String(a.d))).slice(0, 6);
+  if (fresh.length) sec('新筆記', '#/l/' + enc('raw'), '全部', list(fresh.map((d) =>
+    homeRow(pageHref(d.p), null, docTitle(d), [d.ar, `${Number(d.d.slice(5, 7))}/${Number(d.d.slice(8, 10))}`, d.l === 'raw' ? '' : laneName(d.l)].filter(Boolean).join('・'), d.ar))));
   // 領域地圖：讀 catalog.ui.home_map 指定的頁面裡「### 名稱 → [[頁面]] 說明」的行
   const idx = ui.home_map ? cat.byPath.get(ui.home_map) : null;
-  if (idx) {
-    const text = await docText(idx);
-    const tiles = [];
-    for (const line of (text || '').split('\n')) {
-      const m = /^###\s+(.+?)\s*→\s*\[\[([^\]|]+)(?:\|[^\]]*)?\]\]\s*(.*)$/.exec(line);
-      if (!m) continue;
-      const d = resolveLink(m[2], idx.p);
-      if (!d) continue;
-      tiles.push([dyeRank(dyeOf(d.ar)), areaColor(h('a', { class: 'area-link', href: pageHref(d.p), title: m[3].replace(/^[●○⊡]\s*/, '') || null }, m[1].trim()), d)]);
-    }
-    tiles.sort((a, b) => a[0] - b[0]);   // 同色的維持頁面裡原本的先後
-    if (tiles.length) kids.push(secTitle('領域地圖', '#/browse', '全部分類'), h('div', { class: 'areas' }, tiles.map((t) => t[1])));
+  const tiles = [];
+  for (const line of ((idx && await docText(idx)) || '').split('\n')) {
+    const m = /^###\s+(.+?)\s*→\s*\[\[([^\]|]+)(?:\|[^\]]*)?\]\]\s*(.*)$/.exec(line);
+    const d = m && resolveLink(m[2], idx.p);
+    if (d) tiles.push([dyeRank(dyeOf(d.ar)), areaColor(h('a', { class: 'area-link', href: pageHref(d.p), title: m[3].replace(/^[●○⊡]\s*/, '') || null }, m[1].trim()), d)]);
   }
-  // 最近新增
-  const skip = new Set(ui.recent_exclude || []);
-  const recent = cat.docs.filter((d) => d.d && d.p.endsWith('.md') && !skip.has(d.l))
-    .sort((a, b) => String(b.d).localeCompare(String(a.d))).slice(0, 12);
-  const changed = cat.docs.filter((d) => d.m && d.s != null && !skip.has(d.l)).sort((a, b) => String(b.m).localeCompare(String(a.m)));
-  if (changed.length) kids.push(secTitle(`最近更新（${changed[0].m}）`), listOf(changed.slice(0, 12).map((d) => itemLink(d))));
-  const mapped = kids.some((k) => k && k.querySelector && k.querySelector('a[href="#/browse"]'));
-  kids.push(mapped ? secTitle('最近新增') : secTitle('最近新增', '#/browse', '全部分類'), listOf(recent.map((d) => itemLink(d))));
-  if (st.syncedAt) kids.push(h('p', { class: 'muted more' }, `資料版本 ${String(cat.source_commit || '').slice(0, 7)}・同步於 ${new Date(st.syncedAt).toLocaleString('zh-TW', { dateStyle: 'medium', timeStyle: 'short' })}`));
-  setView(...kids);
+  tiles.sort((a, b) => a[0] - b[0]);   // 同色的維持頁面裡原本的先後
+  sec('領域地圖', '#/browse', '全部分類', tiles.length ? h('div', { class: 'areas' }, tiles.map((t) => t[1])) : null);
+  if (st.syncedAt) kids.push(h('p', { class: 'muted more' }, `資料更新於 ${new Date(st.syncedAt).toLocaleString('zh-TW', { dateStyle: 'medium', timeStyle: 'short' })}`));
+  setView(h('div', { class: 'home' }, kids));
 }
 
 async function viewBrowse() {
@@ -435,16 +449,14 @@ async function viewBrowse() {
 
 // 看過：筆記（這支手機的閱讀紀錄）＋講次（學習紀錄的「最近開過」）＋練習（練習進度），合在一起依日期排。
 // 從首頁「繼續看」「繼續上課」的「全部」進來；?k=note｜lesson｜practice 只看一種。
-async function viewHistory(qs) {
-  const cat = await catalog();
-  if (!cat) return emptyState();
-  const want = new URLSearchParams(qs || '').get('k') || 'all';
+async function seenRows(cat) {
   const toMs = (s) => { const t = typeof recTime === 'function' ? recTime(s) / 1000 : Date.parse(s); return Number.isFinite(t) ? t : 0; };
   const hm = (at) => new Date(at).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
   const rows = [];
   for (const x of await getHistory()) {
     const d = cat.byPath.get(x.p);
-    if (d) rows.push({ k: 'note', at: x.at, li: () => itemLink(d, h('span', { class: 'm' }, hm(x.at)), { resume: true }) });
+    if (d) rows.push({ k: 'note', at: x.at, li: () => itemLink(d, h('span', { class: 'm' }, hm(x.at)), { resume: true }), p: d.p,
+      home: () => homeRow(pageHref(d.p), 'note', docTitle(d), [d.ar, d.a && !docTitle(d).includes(d.a) ? d.a : ''].filter(Boolean).join('・') || laneName(d.l), d.ar, () => { restoreOnOpen = d.p; }) });
   }
   if (typeof lrec === 'function') {
     await lrec();
@@ -460,6 +472,10 @@ async function viewHistory(qs) {
           return h('li', null, areaColor(h('a', { class: 'item', href: '#/lesson/' + encodeURIComponent(x.lesson.id) },
             h('span', { class: 't' }, `${x.lesson.order ? x.lesson.order + '　' : ''}${x.lesson.lesson_title || x.lesson.title}`),
             h('span', { class: 'm' }, `講次・${x.course.title}・${hm(at)}${state}`)), null, x.course.category));
+        }, done: (lessonProgress(x.lesson) || {}).completed, home: () => {
+          const p = lessonProgress(x.lesson);
+          return homeRow('#/lesson/' + encodeURIComponent(x.lesson.id), 'course', `${x.lesson.order ? x.lesson.order + '　' : ''}${x.lesson.lesson_title || x.lesson.title}`,
+            [x.course.title, p ? `看到 ${clock(p.t_s)}` : ''].filter(Boolean).join('・'), x.course.category);
         } });
       }
     }
@@ -471,10 +487,18 @@ async function viewHistory(qs) {
         const at = toMs(r.at);
         rows.push({ k: 'practice', at, li: () => h('li', null, h('a', { class: 'item', href: '#/practice/item/' + encodeURIComponent(id) },
           h('span', { class: 't' }, it.title),
-          h('span', { class: 'm' }, `練習・${[it.style, it.teacher].filter(Boolean).join('・')}・${hm(at)}`))) });
+          h('span', { class: 'm' }, `練習・${[it.style, it.teacher].filter(Boolean).join('・')}・${hm(at)}`))),
+          home: () => homeRow('#/practice/item/' + encodeURIComponent(id), 'mat', it.title, [it.style, it.teacher].filter(Boolean).join('・')) });
       }
     }
   }
+  return rows;
+}
+async function viewHistory(qs) {
+  const cat = await catalog();
+  if (!cat) return emptyState();
+  const want = new URLSearchParams(qs || '').get('k') || 'all';
+  const rows = await seenRows(cat);
   rows.sort((a, b) => b.at - a.at);
   const KINDS = [['all', '全部'], ['note', '筆記'], ['lesson', '講次'], ['practice', '練習']];
   const count = (k) => (k === 'all' ? rows.length : rows.filter((r) => r.k === k).length);

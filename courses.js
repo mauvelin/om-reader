@@ -258,22 +258,6 @@ function sharedTag(c, gi) {
   return h('span', { class: 'shared' }, '與', ...xs.map(link), '共用');
 }
 
-/* ── 首頁：繼續上課 ── */
-async function continueSection() {
-  const ci = await courseIndex();
-  if (!ci) return [];
-  await lrec();
-  const rows = Object.entries(LREC.recent).sort((a, b) => String(b[1].at).localeCompare(String(a[1].at)))
-    .map(([id]) => ci.lessonById.get(id)).filter((x) => x && !(lessonProgress(x.lesson) || {}).completed).slice(0, 3);
-  if (!rows.length) return [];
-  return [secTitle('繼續上課', '#/history?k=lesson', '全部'), listOf(rows.map(({ lesson: l, course: c }) => {
-    const p = lessonProgress(l);
-    return h('li', null, areaColor(h('a', { class: 'item', href: '#/lesson/' + l.id },
-      h('span', { class: 't' }, `${l.order ? l.order + '　' : ''}${l.lesson_title || l.title}`),
-      h('span', { class: 'm' }, `${c.title}${p ? `・看到 ${clock(p.t_s)}${p.pct != null ? `（${p.pct}%）` : ''}` : ''}`)), null, c.category));
-  }))];
-}
-
 /* ── 課程清單（self/resources） ── */
 async function viewCourses(cat, lane) {
   const ci = await courseIndex();

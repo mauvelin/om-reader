@@ -170,10 +170,6 @@ function videoLine(x, pos) {
   const seen = s === 'done' ? '看完了' : s === 'half' && p.duration_s ? `看到 ${clockShort(p.t_s)}` : '';
   return [x.source, m.author, m.date, m.duration_s ? clockShort(m.duration_s) : '', seen].filter(Boolean).join('・');
 }
-function videoRow(x, pos) {
-  return h('li', null, h('a', { class: 'item', href: '#/video/' + encodeURIComponent(x.id) },
-    h('span', { class: 't' }, videoTitle(x), h('span', { class: 'kind-tag' }, '影片')), h('span', { class: 'm' }, videoLine(x, pos))));
-}
 // 清單頁的一列（版面同練習目錄）：左邊色塊寫長度，右邊一個「看過」勾選鈕（同練習清單的「練過」）
 function videoListRow(x, pos, onTick) {
   const m = x.meta || {};
@@ -431,11 +427,4 @@ async function viewVideo(id, qs) {
   slot.addEventListener('click', () => { if (PLAYER && PLAYER.quiet && mine()) { PLAYER.quiet = false; PLAYER.v.controls = true; } });
   if (mine()) { playerAdopt(slot); PLAYER.v.controls = !PLAYER.quiet; hookEnd(); paintPlay(); }
   else if (autoplay && (offE || (s.enabled && gHasToken()))) start();   // 從「下一支」進來：直接開始播（同練習清單接下一支）
-}
-// 首頁一段「最近的影片」（手機上存的清單，前 3 支）
-async function videosHomeSection() {
-  const data = await videosCached();
-  if (!data || !data.items.length) return [];
-  const pos = await videoPos().catch(() => ({}));
-  return [secTitle('最近的影片', '#/videos', `全部影片（${data.items.length}）`), listOf(data.items.slice(0, 3).map((x) => videoRow(x, pos)))];
 }
