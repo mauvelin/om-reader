@@ -158,11 +158,11 @@ h1 { font-size: var(--fs-page); line-height: 1.35; margin: 0 0 var(--sp-2); font
 }
 .tile:active { border-color: var(--line2); background: var(--chip); }
 .tile .t { display: flex; align-items: center; gap: var(--sp-2); font-weight: var(--fw-strong); line-height: 1.4; }
-/* 領域地圖：一格一個領域，只放色塊和名稱，一眼看完全部；說明在點進去的頁面 */
-.areas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--sp-4); }
-@media (min-width: 600px) { .areas { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* 領域地圖：只放色塊和名稱，照六色的順序由上往下、再換欄，同色的排在一起；說明在點進去的頁面 */
+.areas { columns: 2; column-gap: var(--sp-4); }
+@media (min-width: 600px) { .areas { columns: 4; } }
 .area-link { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--hit); min-width: 0; padding: var(--sp-1) 0; color: var(--fg); text-decoration: none;
-  font-weight: var(--fw-strong); line-height: 1.4; overflow-wrap: anywhere; border-bottom: 1px solid var(--line); }
+  font-weight: var(--fw-strong); line-height: 1.4; overflow-wrap: anywhere; break-inside: avoid; }
 .area-link::before { content: ''; flex: none; width: 12px; height: 12px; background: var(--fam, var(--line2)); }
 .area-link:active { background: var(--chip); }
 .tile .m { display: block; font-size: var(--fs-label); color: var(--muted); line-height: var(--lh-ui); margin-top: var(--sp-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -231,6 +231,9 @@ function docTitle(d) { return d.t || basename(d.p); }
 // 只有領域地圖上色：顏色由資料包指定（catalog.ui.area_dyes，依領域頁路徑）。
 // 其他地方一律中性色，重點色用紫。
 function dyeOf(area) { return area && CAT && CAT.ui && CAT.ui.area_dyes ? CAT.ui.area_dyes[area] : null; }
+// 六色的固定順序（暖到冷，最後是石灰褐）；領域地圖照這個順序排
+const DYE_ORDER = ['madder', 'persimmon', 'apricot', 'moss', 'indigo', 'mulberry', 'stone'];
+const dyeRank = (dye) => { const i = DYE_ORDER.indexOf(dye); return i < 0 ? DYE_ORDER.length : i; };
 function areaColor(el, d, area) {
   const dye = dyeOf(area || (d && d.ar));
   if (dye) { el.style.setProperty('--fam', `var(--dye-${dye})`); el.style.setProperty('--fam-ink', `var(--ink-${dye})`); el.classList.add('has-area'); }
@@ -388,9 +391,10 @@ async function viewHome() {
       if (!m) continue;
       const d = resolveLink(m[2], idx.p);
       if (!d) continue;
-      tiles.push(areaColor(h('a', { class: 'area-link', href: pageHref(d.p), title: m[3].replace(/^[●○⊡]\s*/, '') || null }, m[1].trim()), d));
+      tiles.push([dyeRank(dyeOf(d.ar)), areaColor(h('a', { class: 'area-link', href: pageHref(d.p), title: m[3].replace(/^[●○⊡]\s*/, '') || null }, m[1].trim()), d)]);
     }
-    if (tiles.length) kids.push(secTitle('領域地圖'), h('div', { class: 'areas' }, tiles));
+    tiles.sort((a, b) => a[0] - b[0]);   // 同色的維持頁面裡原本的先後
+    if (tiles.length) kids.push(secTitle('領域地圖'), h('div', { class: 'areas' }, tiles.map((t) => t[1])));
   }
   // 最近新增
   const skip = new Set(ui.recent_exclude || []);
