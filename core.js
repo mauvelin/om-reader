@@ -206,6 +206,23 @@ async function unlock() {
 // 其他模組在上鎖／解鎖時要做的事（例：雲端硬碟模組清掉記憶體裡解密過的檔名快取；登入回來後接回原頁）
 const LOCK_HOOKS = [];
 const UNLOCK_HOOKS = [];
+/* ── App 自己的提示框（不用瀏覽器的 confirm／prompt）：確認回傳 true，輸入回傳文字，取消回傳 null ── */
+function askBox(text, { ok = '好', danger = false, input = null } = {}) {
+  return new Promise((resolve) => {
+    const field = input == null ? null : h('input', { type: 'text', autocomplete: 'off', enterkeyhint: 'done', maxlength: '60', 'aria-label': text, value: input });
+    const close = (v) => { box.close(); box.remove(); resolve(v); };
+    const no = h('button', { type: 'button', class: 'btn', onclick: () => close(null) }, '取消');
+    const box = h('dialog', { class: 'ask', 'aria-label': text }, h('form', { novalidate: true }, h('p', null, text), field,
+      h('div', { class: 'row' }, no, h('button', { type: 'submit', class: 'btn' + (danger ? ' danger' : ' primary') }, ok))));
+    box.firstChild.addEventListener('submit', (e) => { e.preventDefault(); const v = field ? field.value.trim() : true; if (v) close(v); else field.focus(); });
+    box.addEventListener('cancel', (e) => { e.preventDefault(); close(null); });
+    box.addEventListener('click', (e) => { if (e.target === box) close(null); });   // 點框外面＝取消
+    document.body.append(box);
+    box.showModal();
+    if (field) { field.focus(); field.select(); } else quietFocus(no);
+  });
+}
+LOCK_HOOKS.push(() => document.querySelectorAll('dialog.ask').forEach((d) => d.remove()));
 function lockNow() {
   KEY = null;
   resetCaches();   // 也清掉返回快取：上鎖後畫面上不留任何解密過的內容

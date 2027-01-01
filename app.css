@@ -635,7 +635,7 @@ li.choice .row { margin: 0; }
 .list a.item.p-item { display: grid; grid-template-columns: 64px 1fr; gap: 0; padding: 0; }
 .p-spine { display: flex; flex-direction: column; align-items: center; justify-content: center; background: color-mix(in srgb, var(--c) 13%, var(--card)); box-shadow: inset 6px 0 0 var(--c); padding-left: 6px; color: var(--fg); min-height: 72px; }   /* 顏色只留左邊一條＋淡底，先看到的是片名 */
 .p-spine b { font-size: 24px; line-height: 1; }
-.p-spine small { font-size: 11px; color: var(--muted); }
+.p-spine small { font-size: 12px; color: var(--muted); }
 .list a.item.p-mini .p-spine { min-height: 56px; }
 .p-mini .p-spine b { font-size: 20px; }
 .p-mini .p-body { align-self: center; padding: var(--sp-2) var(--sp-3); }
@@ -652,7 +652,7 @@ li.choice .row { margin: 0; }
 .p-entries li { display: flex; align-items: center; gap: var(--sp-2); border-top: 1px solid var(--line); }
 .p-entries li a { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr auto; gap: var(--sp-2); padding: 8px 0; color: var(--fg); text-decoration: none; }
 /* 每一支右邊的「練過」勾：空框＝還沒練；練過顯示日期 */
-.p-tick { flex: none; min-width: 44px; height: 30px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: .85em; font-variant-numeric: tabular-nums; cursor: pointer; }
+.p-tick { flex: none; min-width: 44px; height: 30px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--r-btn); background: none; color: var(--muted); font: inherit; font-size: .85em; font-variant-numeric: tabular-nums; cursor: pointer; }
 .p-tick.on { border-color: transparent; background: var(--line); color: var(--fg); }
 .p-entries li.opened a { color: var(--muted); }
 .p-entries li.next a { font-weight: var(--fw-strong); }
@@ -865,8 +865,9 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
 .dy-ver p { margin: 0 0 var(--sp-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .dy-ver .muted { margin-left: var(--sp-2); }
 .dy-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 12; display: flex; align-items: center; gap: var(--sp-2);
-  padding: 2px var(--sp-2) 2px var(--sp-4); min-height: var(--hit); background: var(--card); border: 1px solid var(--line2); box-shadow: var(--shadow-card); font-size: var(--fs-chip); white-space: nowrap; }
-.dy-toast .btn { color: var(--accent); }
+  padding: 2px var(--sp-2) 2px var(--sp-4); min-height: var(--hit); background: var(--card); border: 1px solid var(--line2); box-shadow: var(--shadow-card); font-size: var(--fs-chip); width: max-content; max-width: calc(100vw - 32px); line-height: 1.5; }
+.dy-toast > span { padding: 8px var(--sp-2) 8px 0; overflow-wrap: anywhere; }
+.dy-toast .btn { color: var(--accent); flex: none; }
 /* 手勢（daily.js 的 dySwipe）：直向照樣捲動，橫向交給 App */
 .dy-swipe { touch-action: pan-y pinch-zoom; }
 #view:has(.dy-swipe) { overflow-x: clip; }
@@ -878,6 +879,48 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
 .dy-mbox.turned { min-height: calc(100vh - 130px); }
 /* 手機單手：主要按鈕佔滿剩下的寬度，左右手都按得到 */
 @media (max-width: 640px) { .daily :is(.dy-new, .dy-form, .dy-review, .dy-edit, .dy-write) .row > .btn:first-child { flex: 1; justify-content: center; } }
+
+/* 手指的範圍至少 44：排得緊的小按鈕外觀不變，只把按得到的範圍往上下放大 */
+:is(.lesson-ctl, .p-bar, .p-count, .head-row, .ctools, .ctool-slot, .chapter-head, .src-row, .lesson-right > .seg-tabs) :is(.btn, .filter, label.check), .p-tick, .crumb a { position: relative; }
+.crumb a { display: inline-block; }
+.crumb a::after { content: ""; position: absolute; inset: -12px -10px; }
+:is(.lesson-ctl, .p-bar, .p-count, .head-row, .ctools, .ctool-slot, .chapter-head, .src-row, .lesson-right > .seg-tabs) :is(.btn, .filter, label.check)::after { content: ""; position: absolute; inset: -4px 0; }
+.chapter-head .btn.ch-btn::after { inset: -6px 0; }
+.p-tick::after { content: ""; position: absolute; inset: -7px 0; }
+.p-bar { padding-top: 4px; padding-bottom: 4px; }
+@media (min-width: 360px) { .p-ctl .btn.p-play, .p-ctl .p-ic, .p-ctl .off-icon { min-width: var(--hit); min-height: var(--hit); } }
+.p-list summary { min-height: var(--hit); align-content: center; cursor: pointer; }
+.toc-link { min-height: var(--hit); }
+.p-count .btn { min-height: var(--hit); }
+.p-lhead p { margin: var(--sp-1) 0 0; }
+.p-lhead > .row { margin: 0; }
+.p-lhead > div:first-child:not(.row) { flex: 1 1 180px; min-width: 0; }
+.dy-jot > .dy-write { padding-bottom: var(--sp-3); }
+label.check input { flex: none; }
+/* 改一段文字（dyInline）：按鈕只在輸入時出現 */
+.dy-auto:not(.dy-edit) .row { display: none; }
+.dy-auto .row { margin: var(--sp-2) 0 0; flex-wrap: nowrap; }
+.dy-ok { background: var(--chip); border-color: var(--line); }
+.dy-ok svg.i { width: 22px; height: 22px; }
+.dy-ledger > li { scroll-margin: calc(var(--bar-h, 62px) + 8px) 0 calc(70px + env(safe-area-inset-bottom)); }
+.lg-find:has(.icon-btn) input::-webkit-search-cancel-button { display: none; }   /* 旁邊已經有清除鈕 */
+/* 少填的那一列 */
+.dy-need { display: block; margin-top: -10px; line-height: var(--lh-ui); font-size: var(--fs-label); color: var(--warn); white-space: nowrap; }
+.dy-need:empty { display: none; }
+.dy-amtrow .dy-need { margin: 0; color: var(--warn); }
+.dy-pickrow input + .filter { min-height: var(--hit); }
+/* 提示框（core.js askBox）：靠近拇指 */
+dialog.ask { width: min(100vw - 32px, 420px); max-width: none; margin: auto auto calc(var(--sp-5) + env(safe-area-inset-bottom)); padding: var(--sp-5) var(--sp-4) var(--sp-4); color: var(--fg); background: var(--card); border: 1px solid var(--line2); border-radius: 0; box-shadow: var(--shadow-card); }
+dialog.ask::backdrop { background: #0006; }
+dialog.ask p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.6; }
+dialog.ask input { width: 100%; min-height: var(--hit); margin-top: var(--sp-2); padding: 8px 12px; font: inherit; font-size: 16px; color: var(--fg); background: var(--card); border: 1px solid var(--field-line); border-radius: 0; -webkit-appearance: none; appearance: none; }
+dialog.ask .row { margin: var(--sp-4) 0 0; flex-wrap: nowrap; }
+dialog.ask .row .btn { flex: 1; }
+@media (min-width: 700px) { dialog.ask { margin: auto; } }
+dialog.ask:has(input) { margin: 18vh auto auto; }   /* 有輸入框：放上面，鍵盤不會蓋住 */
+.del-btn { color: var(--muted); flex: none; }
+.p-namerow { flex-wrap: nowrap; align-items: center; }
+.p-namerow input { flex: 1; min-width: 0; margin: 0; }
 
 /* 首頁：不用卡片和分隔線，靠間距與粗細分層；顏色只在圖示與色點 */
 .home .sec-title { border-bottom: 0; padding-bottom: 0; margin-bottom: var(--sp-1); align-items: center; }
@@ -892,6 +935,7 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
 .hm-tx { flex: 1; min-width: 0; }
 .hm-row .t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: var(--fw-strong); line-height: 1.5; overflow-wrap: anywhere; }
 .hm-row .m { display: block; font-size: var(--fs-label); color: var(--muted); line-height: var(--lh-ui); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-links + section .sec-title { margin-top: var(--sp-6) !important; }
 .hm-links { display: flex; gap: 6px; margin-top: var(--sp-4); }
 .hm-links .filter { flex: 1 1 0; min-width: 0; justify-content: center; padding: 4px 2px; text-decoration: none; white-space: nowrap; }
 .hm-card { display: block; margin-top: var(--sp-2); padding: var(--sp-4); color: var(--fg); text-decoration: none; background: var(--card); border: 1px solid var(--line); }
@@ -922,6 +966,9 @@ body.away .daily { opacity: 0; }   /* 切到別的 App：縮圖看不到內容�
 .daily .lg-find input { flex: 1; min-width: 0; width: auto; padding-left: 38px; }
 .lg-find .icon-btn { flex: none; }
 .lg-filter.on { color: var(--accent); }
+.lg-save.on { color: var(--accent); }
+.lg-save.on svg.i { fill: currentColor; }
+.lg-sum .lg-save { margin: 0 auto 0 calc(-1 * var(--sp-2)); flex: none; }
 .lg-filter[aria-expanded="true"] { background: var(--chip); }
 .lg-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); margin: var(--sp-2) 0 0; }
 .lg-filters select { width: 100%; min-height: var(--hit); padding: 8px 10px; font: inherit; font-size: 16px; color: var(--fg); background: var(--card); border: 1px solid var(--field-line); border-radius: 0; text-overflow: ellipsis; }

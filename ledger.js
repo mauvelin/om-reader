@@ -57,7 +57,7 @@ function lgRows(rows, limit, line) {
   let last = '';
   for (const r of rows.slice(0, limit)) {
     const m = r.later ? '還沒到' : r.day.slice(0, 7);
-    if (m !== last) { last = m; ul.append(h('li', { class: 'dy-dayline' }, r.later ? m : `${m.slice(0, 4)} 年 ${Number(m.slice(5))} 月`)); }
+    if (m !== last && !r.later) { last = m; ul.append(h('li', { class: 'dy-dayline' }, `${m.slice(0, 4)} 年 ${Number(m.slice(5))} 月`)); }
     const [title, meta, num, sub, icon] = line(r);
     ul.append(h('li', { class: 'lg-row' }, h('span', { class: 'dy-when' }, `${Number(r.day.slice(5, 7))}/${Number(r.day.slice(8))}`), icon,
       h('span', { class: 'dy-what' }, h('span', { class: 't' }, title), h('span', { class: 'm' }, meta)),
@@ -84,7 +84,16 @@ const LG_SORTS = [['new', '日期新到舊'], ['old', '日期舊到新'], ['big'
 // 常用視圖：個人設定的 ledger_views 可以整份換掉。
 // { label, kind: tx|mv, group, sort, cats, pays, types, words（名稱含其中一個）, not（不含這些分類或種類）, days（最近幾天） }
 const LG_VIEWS = [{ label: '依分類', kind: 'tx', group: 'cat' }, { label: '依付款', kind: 'tx', group: 'pay' }, { label: '依年份', kind: 'tx', group: 'year', sort: 'big' }, { label: '依帳戶', kind: 'mv', group: 'acc' }];
-const lgViews = () => { const v = dyConfig().ledger_views; return Array.isArray(v) && v.length ? v.filter((x) => x && x.label && LG_GROUPS[x.kind]) : LG_VIEWS; };
+// 後面接使用者在 App 裡自己存的（rec＝那一則紀錄；set＝搜尋和篩選的條件）
+function lgViews() {
+  const v = dyConfig().ledger_views, given = Array.isArray(v) && v.length ? v.filter((x) => x && x.label && LG_GROUPS[x.kind]) : LG_VIEWS;
+  const mine = dyList((e) => e.kind === 'view').sort((a, b) => Date.parse(a.e.created_at) - Date.parse(b.e.created_at)).map(({ e }) => {
+    try { const o = JSON.parse(e.text); return LG_GROUPS[o.kind] ? { ...o, label: e.title, id: e.id, rec: e } : null; } catch (x) { return null; }
+  });
+  return [...given.map((x) => ({ ...x, id: x.label })), ...mine.filter(Boolean)];
+}
+const lgGroupOf = (v) => (LG_GROUPS[v.kind].some(([k]) => k === v.group) ? v.group : 'month');
+const lgSortOf = (v) => (LG_SORTS.some(([k]) => k === v.sort) ? v.sort : 'new');
 function lgViewHit(v) {
   if (!v) return () => true;
   const from = v.days ? dyShift(dyDay(), -v.days) : '';
@@ -128,12 +137,16 @@ async function viewAccount(id) {
   if (!a) return lgEmpty();
   const root = h('div', { class: 'daily' });
   const list = h('div');
-  let word = '', limit = 60;
+  let word = '', limit = 60, ahead = false;   // ahead＝「還沒到」展開著
   const paint = async () => {
     const hit = lgMatch(word);
     const rows = word.trim() ? a.rows.filter((r) => hit(r, `${r.title} ${r.type}`)) : a.rows;
-    list.replaceChildren(rows.length ? lgRows(rows, limit, (r) => [r.title || r.type, r.title && r.title !== r.type ? r.type : '', lgAmt(r.amount), lgNum(r.after)]) : h('p', { class: 'muted' }, word ? '沒有找到。' : '這個帳戶沒有進出。'),
-      lgMore(rows.length, limit, () => { limit += 100; paint(); }));
+    const line = (r) => [r.title || r.type, r.title && r.title !== r.type ? r.type : '', lgAmt(r.amount), lgNum(r.after)];
+    const soon = rows.filter((r) => r.later), past = rows.filter((r) => !r.later);
+    const fold = soon.length ? h('details', { class: 'set-more', open: ahead || !!word.trim() }, h('summary', null, `還沒到 ${soon.length}`, svgIcon('down')), lgRows(soon, soon.length, line)) : '';
+    if (fold) fold.addEventListener('toggle', () => { ahead = fold.open; });
+    list.replaceChildren(fold, past.length ? lgRows(past, limit, line) : rows.length ? '' : h('p', { class: 'muted' }, word ? '沒有找到。' : '這個帳戶沒有進出。'),
+      lgMore(past.length, limit, () => { limit += 100; paint(); }));
   };
   root.append(h('h1', { class: 'lg-h1' }, a.name), h('p', { class: 'lg-bal' }, h('span', { class: 'lg-cur' }, lgCur(a.cur)), lgNum(a.bal)),
     a.off ? h('p', { class: 'dy-sync warn' }, '逐筆加起來的餘額和來源不同，先別當作準確的數字。') : '',
@@ -156,7 +169,7 @@ async function viewLedger() {
   const cats = uniq(d.tx, (r) => lgCatId(r.cat)), pays = uniq(d.tx, (r) => r.pay), types = uniq(d.moves, (r) => r.type);
   const picked = () => lgF.year || lgF.cat || lgF.pay || lgF.acc || lgF.type;
   const fresh = () => { keep.limit = 30; keep.flip = {}; keep.more = {}; };   // 換了條件：展開與「看更早的」重新算
-  const view = () => lgViews().find((v) => v.label === lgF.view);
+  const view = () => lgViews().find((v) => v.id === lgF.view);
   const turn = (f) => { lgF = Object.assign(lgNew(), f); search.value = lgF.word; fresh(); drawTools(); paint(); };
   const set = (k, v) => { lgF[k] = v; if (k === 'year' && !v) lgF.month = ''; fresh(); if (k !== 'word') drawTools(); paint(); };
   const search = lgSearch('店名、項目、金額或日期', lgF.word, (v) => set('word', v));
@@ -165,8 +178,8 @@ async function viewLedger() {
   const drawTools = () => {
     const f = lgF, left = views.scrollLeft;
     // 再點一次就取消；點的當下帶入那一組條件、分組和排序，之後還能再改
-    views.replaceChildren(...lgViews().map((v) => h('button', { type: 'button', class: 'filter', 'aria-pressed': String(f.view === v.label),
-      onclick: () => turn(lgF.view === v.label ? { kind: v.kind } : { kind: v.kind, view: v.label, group: LG_GROUPS[v.kind].some(([k]) => k === v.group) ? v.group : 'month', sort: LG_SORTS.some(([k]) => k === v.sort) ? v.sort : 'new' }) }, v.label)));
+    views.replaceChildren(...lgViews().map((v) => h('button', { type: 'button', class: 'filter', 'aria-pressed': String(f.view === v.id),
+      onclick: () => turn(lgF.view === v.id ? { kind: v.kind } : { ...v.set, kind: v.kind, view: v.id, group: lgGroupOf(v), sort: lgSortOf(v) }) }, v.label)));
     views.scrollLeft = left;
     filter.setAttribute('aria-expanded', String(keep.tools));
     filter.classList.toggle('on', !!picked());
@@ -206,7 +219,7 @@ async function viewLedger() {
     let room = flow ? keep.limit : 0, shown = 0;
     for (const g of groups) {
       if (flow && room <= 0) break;
-      const open = (flow || groups.length === 1) !== !!keep.flip[g.key];
+      const open = ((flow && !g.rows[0].later) || groups.length === 1) !== !!keep.flip[g.key];   // 還沒到的先收著
       const sums = one || f.group === 'acc' || f.group === 'type' ? lgTotal(g.rows, f.kind) : [];
       if (f.group !== 'none') {
         ul.append(h('li', { class: 'lg-group' + (flow ? ' flow' : '') }, h('button', { type: 'button', 'aria-expanded': String(open), 'data-key': g.key, onclick: () => { keep.flip[g.key] = !keep.flip[g.key]; paint().then(() => { const b = [...body.querySelectorAll('.lg-group button')].find((x) => x.dataset.key === g.key); if (b) b.focus({ preventScroll: true }); }); } },
@@ -221,6 +234,25 @@ async function viewLedger() {
     }
     return [ul, flow ? lgMore(rows.length, shown, () => { keep.limit += 100; paint(); }) : ''];
   };
+  // 現在這組條件存成一個常用視圖；正在看的是自己存的，再按一次就拿掉
+  const saveView = async () => {
+    const f = lgF, v = view();
+    if (v && v.rec) {
+      try { await dyDelete(v.rec); } catch (e) { dyToast(e.message || String(e)); return; }
+      turn({ kind: f.kind });
+      dyToast('已拿掉', () => dySave(v.rec));
+      return;
+    }
+    const name = await askBox('視圖名稱', { ok: '存下', input: f.word.trim() });
+    if (!name) return;
+    const { label, id, rec, set, ...rule } = v || {};
+    try {
+      const e = await dySave({ id: dyNewId('view'), kind: 'view', day: dyDay(), title: name, text: JSON.stringify({ ...rule, kind: f.kind, group: f.group, sort: f.sort, set: { word: f.word, year: f.year, month: f.month, cat: f.cat, pay: f.pay, acc: f.acc, type: f.type } }) });
+      lgF.view = e.id;
+    } catch (e) { dyToast(e.message || String(e)); return; }
+    drawTools(); paint();
+    views.lastChild.scrollIntoView({ block: 'nearest', inline: 'center' });
+  };
   const paint = async () => {
     const f = lgF, hit = lgMatch(f.word), v = view(), inView = lgViewHit(v), when = f.year + (f.year && f.month ? '-' + f.month : '');
     const tx = v && v.kind !== 'tx' ? [] : d.tx.filter((r) => inView(r) && r.day.startsWith(when) && (!f.cat || lgCatId(r.cat) === f.cat) && (!f.pay || r.pay === f.pay) && hit(r, `${r.title} ${r.cat} ${lgCat(r)} ${r.pay} ${lgPay(r)}`));
@@ -233,19 +265,22 @@ async function viewLedger() {
     const total = active && rows.length && one ? (f.kind === 'tx' ? [h('span', null, 'NT$ ', lgTotal(rows, 'tx'))] : lgTotal(rows, 'mv')) : [];
     const chips = h('div', { class: 'dy-chips', role: 'group', 'aria-label': '種類' }, [['tx', '消費', tx], ['mv', '進出', mv]].map(([k, t, x]) =>
       h('button', { type: 'button', class: 'filter', 'aria-pressed': String(f.kind === k), onclick: () => (k === f.kind ? null : turn({ word: f.word, year: f.year, month: f.month, kind: k })) }, active && !(v && v.kind !== k) ? `${t} ${x.length.toLocaleString('en-US')}` : t)));
+    const mine = !!(v && v.rec);
+    const changed = f.word.trim() || picked() || f.group !== (v ? lgGroupOf(v) : 'month') || f.sort !== (v ? lgSortOf(v) : 'new');
+    const mark = mine || changed ? h('button', { type: 'button', class: 'icon-btn lg-save' + (mine ? ' on' : ''), 'aria-label': mine ? '拿掉這個常用視圖' : '存成常用視圖', onclick: saveView }, svgIcon('bookmark')) : null;
     const by = rows.length > 1 ? h('div', { class: 'lg-by' }, [['group', '分組', LG_GROUPS[f.kind]], ['sort', '排序', LG_SORTS]].map(([k, t, list]) => {
       const s = h('select', { 'aria-label': t }, list.map(([id, x]) => h('option', { value: id, selected: id === f[k] }, x)));
       s.addEventListener('change', () => { f[k] = s.value; fresh(); paint().then(() => $(`.lg-by [aria-label="${t}"]`, body).focus({ preventScroll: true })); });
       return h('label', null, svgIcon(k), s);
     })) : '';
-    body.replaceChildren(...[...(active ? [] : accounts()), h('div', { class: 'lg-sum' }, chips, h('span', { class: 'lg-total' }, total)), by,
+    body.replaceChildren(...[...(active ? [] : accounts()), h('div', { class: 'lg-sum' }, chips, mark, h('span', { class: 'lg-total' }, total)), by,
       ...(rows.length ? list(rows, one)
         : other.length ? [h('p', { class: 'lg-else' }, h('button', { type: 'button', class: 'btn', onclick: () => turn({ word: f.word, year: f.year, month: f.month, kind: f.kind === 'tx' ? 'mv' : 'tx' }) }, `${f.kind === 'tx' ? '進出' : '消費'}有 ${other.length.toLocaleString('en-US')} 筆`, svgIcon('chev')))]
           : [h('p', { class: 'muted' }, '沒有找到。')])].filter(Boolean));
   };
   drawTools();
   root.append(dySeg('ledger'), h('h1', { class: 'vh' }, '查帳'), h('div', { class: 'lg-find' }, svgIcon('search'), search, clear, filter), views, tools, body, lgAsOf(d));
-  dyPaint = { root, fn: paint };
+  dyPaint = { root, fn: async () => { drawTools(); await paint(); } };
   await paint();
   setView(root);
   dyBackTo(keep);

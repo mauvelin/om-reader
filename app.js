@@ -154,10 +154,10 @@ async function viewSettings() {
       out.textContent = e.status === 401 ? 'token 無效或已過期，請貼上新的 token。' : e.status === 404 ? '找不到 repo：名稱錯誤或 token 沒授權。' : '檢查失敗：' + (e.message || e);
     } finally { checkBtn.disabled = false; }
   });
-  const lockBtn = h('button', { type: 'button', class: 'btn', onclick: () => { lockNow(); route(); } }, svgIcon('lock'), '立刻上鎖');
+  const lockBtn = h('button', { type: 'button', class: 'btn', onclick: async () => { const t = $('.dy-toast'); if (t) await t.dyEnd(); lockNow(); route(); } }, svgIcon('lock'), '立刻上鎖');
   const clearBtn = h('button', { type: 'button', class: 'btn quiet danger' }, `刪除${HERE} 上的全部資料`);
   clearBtn.addEventListener('click', async () => {
-    if (!confirm(`刪除${HERE} 上的全部資料、token 與開啟鎖設定？（資料 repo 不受影響，之後可以重新同步）${await dyWipeWarning()}`)) return;
+    if (!await askBox(`刪除${HERE} 上的全部資料、token 與開啟鎖設定？資料 repo 不受影響，之後可以重新同步。${await dyWipeWarning()}`, { ok: '全部刪除', danger: true })) return;
     await wipeAll();
     location.hash = '#/';
     route();
@@ -220,16 +220,36 @@ async function viewSetupLock() {
 async function viewLock() {
   const reset = h('button', { type: 'button', class: 'btn quiet' }, `解不開？重設${HERE}`);
   reset.addEventListener('click', async () => {
-    if (!confirm(`找不到通行金鑰或一直解不開時才用：刪除${HERE} 上的全部資料，重新設定開啟鎖、重新同步。資料 repo 不受影響。${await dyWipeWarning()}`)) return;
+    if (!await askBox(`找不到通行金鑰或一直解不開時才用：刪除${HERE} 上的全部資料，重新設定開啟鎖、重新同步。資料 repo 不受影響。${await dyWipeWarning()}`, { ok: '全部刪除', danger: true })) return;
     await wipeAll(); route();
   });
   lockScreen('OM Reader', null, '用 Face ID 解鎖', unlock, reset);
 }
 
 /* ════════ 路由 ════════ */
+// 返回或切回分頁時停在原來的位置；點連結進來的從頭開始；同一頁重畫就留在原地。
+// 分辨方法：走過的每一筆瀏覽紀錄都做記號，再遇到有記號的就是返回
+const posKept = new Map();
+LOCK_HOOKS.push(() => posKept.clear());
+const POS_OWN = /^#\/(p\/|lesson\/|practice\/item\/|video\/|ledger|diary)/;   // 這幾頁自己記位置
+let tabBack = false;
+let routeNo = 0, routeDone = 0;   // 連點兩頁時，先點的那頁比較慢畫好會蓋掉後點的：發現了就重畫現在這一頁
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+function scrollBack(y) {   // 清單晚一點才長出來：等到夠高再捲；手指一碰就不再動
+  let left = 60;
+  const stop = () => { left = 0; };
+  window.addEventListener('pointerdown', stop, { once: true });
+  const go = () => {
+    if (left-- <= 0) return;
+    if (document.documentElement.scrollHeight - window.innerHeight >= y || !left) { window.scrollTo(0, y); window.removeEventListener('pointerdown', stop); } else requestAnimationFrame(go);
+  };
+  requestAnimationFrame(go);
+}
 async function route() {
   const hash = location.hash || '#/';
+  const moved = curHash !== hash, y0 = window.scrollY, my = ++routeNo;
   try {
+    if (view.contains(document.activeElement)) document.activeElement.blur();   // 正在打的字先存（daily.js dyInline）
     if (!window.PublicKeyCredential || !window.crypto || !crypto.subtle) {
       return setView(h('h1', null, '這個瀏覽器不支援'), h('p', null, '需要通行金鑰與 Web Crypto（iOS 18 的 Safari／主畫面 App 都有）。'));
     }
@@ -240,7 +260,10 @@ async function route() {
     if (!hasLock) return viewSetupLock();
     if (!KEY) return viewLock();
     if (!hash.startsWith('#/s/')) $('#q').value = '';
-    if (curHash && curHash !== hash) dyLeave(curHash);
+    if (curHash && moved) { dyLeave(curHash); posKept.set(curHash, y0); }
+    navAgain = moved && (tabBack || !!(history.state && history.state.om));
+    tabBack = false;
+    history.replaceState({ ...history.state, om: 1 }, '');
     stashView();
     curHash = hash;
     if (restoreView(hash)) return;
@@ -265,8 +288,12 @@ async function route() {
     else if (hash.startsWith('#/diary')) await viewDiary();
     else if (hash.startsWith('#/settings')) await viewSettings();
     else await viewHome();
+    const y = !moved ? y0 : navAgain ? posKept.get(hash) : 0;
+    if (y && (location.hash || '#/') === hash && !POS_OWN.test(hash)) scrollBack(y);
   } catch (e) {
     setView(h('h1', null, '出錯了'), h('pre', { class: 'raw wrap' }, String(e && e.stack || e)));
+  } finally {
+    if (my < routeDone) setTimeout(route, 0); else routeDone = my;
   }
 }
 $('#qform').addEventListener('submit', (e) => {
@@ -303,8 +330,11 @@ const tabLast = {};
 let curTab = null;
 document.querySelectorAll('.tabs a').forEach((a) => a.addEventListener('click', (e) => {
   const t = a.dataset.tab;
+  // 已經在這一頁：再點一次回到最上面
+  if (t === curTab && (location.hash || '#/').split('?')[0] === a.getAttribute('href')) { e.preventDefault(); window.scrollTo({ top: 0, behavior: location.hash.includes('?') ? 'auto' : dyCalmMotion() }); if (location.hash.includes('?')) location.hash = a.getAttribute('href'); return; }
   if (t === curTab || !tabLast[t] || tabLast[t] === location.hash) return;   // 照連結回分頁首頁
   e.preventDefault();
+  tabBack = true;
   location.hash = tabLast[t];
 }));
 $('#back').addEventListener('click', () => { navDepth = Math.max(0, navDepth - 2); history.back(); });

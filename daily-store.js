@@ -11,7 +11,7 @@
 const DY_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const DY_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DY_FILE = /^(?:log\/\d{4}-\d{2}\/[a-z0-9-]{1,40}|inbox\/[^/]+)\.json$/;
-const DY_KINDS = new Set(['jot', 'review', 'daily', 'expense']);
+const DY_KINDS = new Set(['jot', 'review', 'daily', 'expense', 'view']);   // view＝使用者自己存的查帳視圖（title 是名稱、text 是條件的 JSON）
 // config.json 沒有寫的部分用這份通用的預設
 const DY_DEFAULTS = {
   review_question: '今天有什麼想留下來的？',

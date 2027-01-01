@@ -261,7 +261,7 @@ function sharedTag(c, gi) {
 /* ── 課程清單（self/resources） ── */
 async function viewCourses(cat, lane) {
   const ci = await courseIndex();
-  if (!ci) return setView(h('h1', null, '找不到課程索引'), h('p', null, '資料包裡沒有 _courses.json，請先同步。'));
+  if (!ci) return setView(h('h1', null, '課程'), h('p', { class: 'muted' }, '還沒有課程資料。'), h('a', { class: 'btn primary', href: '#/settings' }, '去更新'));
   await lrec();
   // 只有筆記、沒有講次的課：預設不列，開關打開才列（learn 的 U8；做成開關）
   const notesOnly = (c) => !(c.stats && c.stats.lessons) && !c.lessons.length;
@@ -342,7 +342,7 @@ async function viewCourse(ci) {
   const old = ((cat && cat.ui && cat.ui.courses) || [])[ci];
   const idx = await courseIndex();
   const c = old && idx && idx.list.find((x) => x.title === old.t);
-  if (c) { history.replaceState(null, '', location.pathname + location.search + '#/course/' + encodeURIComponent(c.id)); return viewCourseById(c.id, ''); }
+  if (c) { history.replaceState(history.state, '', location.pathname + location.search + '#/course/' + encodeURIComponent(c.id)); return viewCourseById(c.id, ''); }
   setView(h('h1', null, '找不到這門課'));
 }
 
@@ -360,7 +360,7 @@ function setQs(key, val) {
   const [base, qs] = location.hash.split('?');
   const p = new URLSearchParams(qs || '');
   if (val == null) p.delete(key); else p.set(key, val);
-  history.replaceState(null, '', location.pathname + location.search + base + (p.toString() ? '?' + p : ''));
+  history.replaceState(history.state, '', location.pathname + location.search + base + (p.toString() ? '?' + p : ''));
 }
 
 /* ── 課程頁 ── */
@@ -702,27 +702,34 @@ async function viewLesson(id, qs) {
     fold.setAttribute('aria-pressed', String(off));
   });
   // 標記看完（比照練習頁的「練完了」）：圓圈打勾，播放中也在。看完的標記會同步到電腦與其他裝置，
-  // 依 learn 的規則「看完不取消」（任何一台說看完就是看完），所以按下去先確認；看完後變綠、不能再按
+  // 依 learn 的規則「看完不取消」（任何一台說看完就是看完），所以按下去先給復原，提示收掉才真的寫進紀錄
   // 看完：寫出字、用跟講次列表同一種方框（獨立審核：跟「跟隨」的勾分得開）
-  // 改成核取方塊「☐ 看完」，樣子跟「跟隨」一樣。勾下去照樣先確認；看完後保持勾著、不能再取消
+  // 改成核取方塊「☐ 看完」，樣子跟「跟隨」一樣。寫進紀錄後保持勾著、不能再取消
   const doneBox = h('input', { type: 'checkbox', id: 'lesson-done' });
   const doneBtn = h('label', { class: 'check follow done-chk', for: 'lesson-done' }, doneBox, '看完');
+  let waiting = null;   // 剛勾、還能復原的提示
   const paintDone = () => {
     const p = lessonProgress(l);
-    const on = !!(p && p.completed);
+    const on = !!waiting || !!(p && p.completed);
     doneBox.checked = on; doneBox.disabled = !key;   // 看完後不用 disabled（會變灰、跟「跟隨」不一樣）；取消勾選時由 change 立刻勾回去
     doneBtn.classList.toggle('on', on);
     doneBtn.title = on ? '已看完' : '標記這一講看完';
   };
   doneBox.addEventListener('change', () => {
+    if (waiting) { waiting.dyUndo(); return; }
     if (!key || !doneBox.checked) { paintDone(); return; }
-    if (!confirm(`標記「${l.order ? l.order + ' ' : ''}${l.lesson_title || l.title}」看完？\n看完的標記會同步到電腦和其他裝置，之後無法取消。`)) { doneBox.checked = false; return; }
     const prev = LREC.progress[key] || {};
     const el = mine() ? playerEl() : null;
     const dur = el && Number.isFinite(el.duration) ? el.duration : 0;
-    LREC.progress[key] = { t_s: el ? Math.round(playerPos() * 10) / 10 : (prev.t_s || 0), duration_s: dur ? Math.round(dur) : (prev.duration_s || 0), completed: true, at: new Date().toISOString() };
-    LREC.recent[l.id] = { course_id: c.id, at: LREC.progress[key].at };
-    lrecSave();
+    const rec = { t_s: el ? Math.round(playerPos() * 10) / 10 : (prev.t_s || 0), duration_s: dur ? Math.round(dur) : (prev.duration_s || 0), completed: true, at: new Date().toISOString() };
+    waiting = dyToast('已標記看完', () => { waiting = null; paintDone(); }, () => {
+      waiting = null;
+      const now = LREC.progress[key] || {};
+      LREC.progress[key] = { ...rec, t_s: Math.max(rec.t_s, now.t_s || 0), duration_s: rec.duration_s || now.duration_s || 0 };
+      LREC.recent[l.id] = { course_id: c.id, at: rec.at };
+      lrecSave();
+      paintDone();
+    });
     paintDone();
   });
   paintDone();
@@ -925,7 +932,7 @@ async function viewLesson(id, qs) {
         input.value = b.text || '';
         input.addEventListener('change', () => bookmarkPut(b.uid, { ...LREC.bookmarks[b.uid], text: input.value }));
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
-        const del = h('button', { type: 'button', class: 'btn quiet', 'aria-label': '刪除這個書籤', onclick: () => { LREC.bookmarks[b.uid] = { deleted: true, at: new Date().toISOString() }; lrecSave(); render(); } }, '刪除');
+        const del = h('button', { type: 'button', class: 'icon-btn del-btn', 'aria-label': '刪除這個書籤', onclick: () => { const was = LREC.bookmarks[b.uid]; LREC.bookmarks[b.uid] = { deleted: true, at: new Date().toISOString() }; lrecSave(); render(); dyToast('已刪除', () => { bookmarkPut(b.uid, was); render(); }); } }, svgIcon('trash'));
         return h('li', { class: 'bookmark' }, seekBtn(Math.floor(b.t_s)), input, del);
       }) : [h('li', { class: 'muted' }, '還沒有書籤。按「＋ 加書籤」：播放中加在正在播的那一秒；沒在播時點一段逐字稿，加在那一段的開頭。')]));
       wireSeek(list);
@@ -1077,7 +1084,7 @@ async function viewLesson(id, qs) {
     const r = n.getBoundingClientRect(), top = visTop(), bot = visBottom();
     window.scrollTo({ top: Math.max(0, window.scrollY + r.top - top - Math.max(0, (bot - top - r.height) / 3)), behavior: smooth ? 'smooth' : 'auto' });
   };
-  document.body.classList.add('wide-page');
+  if (!sig.aborted) document.body.classList.add('wide-page');   // 還在準備就已經換頁：不要把別頁撐寬
   sig.addEventListener('abort', () => document.body.classList.remove('wide-page'));
   await show(cur);
   if (startT) {
@@ -1236,11 +1243,14 @@ function markTerms(text, terms) {
   if (end < text.length) out.append('…');
   return out;
 }
+let courseFind = {};
+LOCK_HOOKS.push(() => { courseFind = {}; });
 function courseSearchBox(only) {
   const input = h('input', { type: 'search', class: 'csearch', enterkeyhint: 'search', placeholder: only ? '搜尋這門課（逐字稿、摘要、講義、筆記）' : '搜尋全部課程', 'aria-label': '搜尋課程' });
   const out = h('div', { class: 'csearch-out' });
   const go = async () => {
     const q = input.value.trim();
+    courseFind[only || ''] = q;
     if (!q) { out.replaceChildren(); return; }
     out.replaceChildren(h('p', { class: 'muted' }, '搜尋中…'));
     const { hits, total, terms } = await courseSearch(q, only);
@@ -1256,6 +1266,7 @@ function courseSearchBox(only) {
   };
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); go(); } });
   input.addEventListener('search', go);
+  if (navAgain && courseFind[only || '']) { input.value = courseFind[only || '']; go(); }   // 從結果點進去再返回：找的字和結果還在
   return h('div', { class: 'csearch-box' }, input, out);
 }
 

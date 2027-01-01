@@ -51,7 +51,16 @@ async function offIndex() {
 async function offSave() { if (KEY && OFF) await kvSet('offline', await seal(te.encode(JSON.stringify(OFF)))); }
 const offEmit = (key) => OFF_LISTENERS.forEach((f) => { try { f(key); } catch (e) { /* 略過 */ } });
 const offCanMedia = (name) => OFF_MEDIA.test(String(name || ''));
-async function offGet(key) { const ix = await offIndex(); return ix[key] || null; }
+// 刪除先藏起來，提示收掉才真的刪；這段時間裡當作沒有這個檔
+const OFF_GONE = new Set();
+LOCK_HOOKS.push(() => OFF_GONE.clear());
+function offBin(keys, text) {
+  const show = () => { for (const k of keys) offEmit(k); if (location.hash.startsWith('#/settings')) route(); };
+  for (const k of keys) OFF_GONE.add(k);
+  show();
+  dyToast(text, () => { for (const k of keys) OFF_GONE.delete(k); show(); }, async () => { for (const k of keys) { await offRemove(k); OFF_GONE.delete(k); } });
+}
+async function offGet(key) { const ix = await offIndex(); return (!OFF_GONE.has(key) && ix[key]) || null; }
 async function offDone(key) { const e = await offGet(key); return e && e.state === 'done' ? e : null; }
 const offPct = (e) => (e && e.size ? Math.floor((e.done / e.size) * 100) : 0);
 const chunkKey = (oid, n) => `${oid}:${String(n).padStart(6, '0')}`;
@@ -149,9 +158,9 @@ async function offTotal() {
 const fmtSize = (b) => (b >= 1 << 30 ? (b / (1 << 30)).toFixed(1) + ' GB' : fmtMB(b));
 async function offConfirm(what, bytes, always) {
   const free = await offFree();
-  if (free != null && bytes > free * 0.9) { alert(`${what}共 ${fmtSize(bytes)}，超過 iOS 允許這個 App 使用的上限。可以先刪掉一些離線影音（「同步」頁）。`); return false; }
+  if (free != null && bytes > free * 0.9) { dyToast(`${what}共 ${fmtSize(bytes)}，空間不夠。先到「同步」頁刪掉一些離線影音。`); return false; }
   if (!always && bytes < OFF_CONFIRM_BYTES) return true;
-  return confirm(`${what}共 ${fmtSize(bytes)}，要下載嗎？`);
+  return askBox(`${what}共 ${fmtSize(bytes)}`, { ok: '下載' });
 }
 
 /* ── 下載 ── */
@@ -303,22 +312,23 @@ function offButton(spec, onChange, opts = {}) {
       btn.textContent = !e ? '下載' : e.state === 'done' ? (short ? '✓' : '✓ 已下載') : e.state === 'paused' ? (e.done ? (short ? '繼續' : `繼續 ${offPct(e)}%`) : '下載') : e.state === 'queued' ? (short ? '排隊' : '排隊中') : (short ? `${offPct(e)}%` : `下載 ${offPct(e)}%`);
     }
     btn.setAttribute('aria-label', label);
-    btn.title = e && e.err ? e.err : e && e.state === 'done' ? `已存在${HERE}（${fmtSize(e.size)}）；點一下可刪除` : label;
+    btn.title = e && e.err ? e.err : e && e.state === 'done' ? `已存在${HERE}（${fmtSize(e.size)}）；點一下刪除` : label;
     if (onChange) onChange(e);
   };
   const listener = (k) => { if (k == null || k === spec.key) paint(); };
   OFF_LISTENERS.add(listener);
   btn.addEventListener('click', async () => {
+    if (OFF_GONE.has(spec.key)) { const t = $('.dy-toast'); if (t) await t.dyUndo(); return; }   // 剛刪又按下載：拿回來就好
     const e = await offGet(spec.key);
-    if (e && e.state === 'done') { if (confirm(`刪除「${spec.title}」的離線檔（${fmtSize(e.size)}）？`)) await offRemove(spec.key); return; }
+    if (e && e.state === 'done') { offBin([spec.key], '已刪除離線檔'); return; }
     if (e && (e.state === 'downloading' || e.state === 'queued')) { e.state = 'paused'; e.err = ''; if (OFFQ.cur === spec.key) offPause(); await offSave(); offEmit(spec.key); return; }
-    if (!gHasToken()) { btn.title = '要登入 Google 才能下載'; alert('要先登入 Google 才能下載（到「同步」頁的「雲端硬碟影音」）。'); return; }
+    if (!gHasToken()) { await gLoginAsk('要登入 Google 才能下載', { returnHash: location.hash }); return; }
     if (!e) {   // 第一次下載：先看大小，大的檔先問
       btn.disabled = true; btn.textContent = '查大小…';
       let bytes = 0;
       try { bytes = await offLookup(spec); } catch (err) { bytes = 0; }
       btn.disabled = false;
-      if (!bytes) { paint(); alert('雲端硬碟上找不到這個檔。'); return; }
+      if (!bytes) { paint(); dyToast('雲端硬碟上找不到這個檔'); return; }
       if (!(await offConfirm(`「${spec.title}」`, bytes, false))) { paint(); return; }
     }
     await offEnqueue(spec);
@@ -331,7 +341,7 @@ function offButton(spec, onChange, opts = {}) {
 function offCourseRow(specs, label = '影音', opts = {}) {
   const out = h('span', { class: 'muted off-count' });
   const all = h('button', { type: 'button', class: 'btn' });
-  const isDone = (ix, s) => [s.key, ...(isVideoKey(s.key) ? altNames(s.key, s.src) : [])].some((k) => ix[k] && ix[k].state === 'done');
+  const isDone = (ix, s) => [s.key, ...(isVideoKey(s.key) ? altNames(s.key, s.src) : [])].some((k) => ix[k] && ix[k].state === 'done' && !OFF_GONE.has(k));
   const mode = () => (opts.courseId ? srcPref(opts.courseId) : 'video');
   const paint = async () => {
     const ix = await offIndex();
@@ -345,7 +355,7 @@ function offCourseRow(specs, label = '影音', opts = {}) {
   const listener = () => { if (!out.isConnected && out.dataset.painted) { OFF_LISTENERS.delete(listener); return; } out.dataset.painted = '1'; paint(); };
   OFF_LISTENERS.add(listener);
   all.addEventListener('click', async () => {
-    if (!gHasToken()) { alert('要先登入 Google 才能下載（到「同步」頁的「雲端硬碟影音」）。'); return; }
+    if (!gHasToken()) { await gLoginAsk('要登入 Google 才能下載', { returnHash: location.hash }); return; }
     const ix = await offIndex();
     const want = specs.filter((s) => !isDone(ix, s));
     all.disabled = true; out.textContent = `查 ${want.length} 講的大小…`;
@@ -361,7 +371,7 @@ function offCourseRow(specs, label = '影音', opts = {}) {
       try { const n = await offLookup(s2); if (n) { bytes += n; todo.push(s2); } else missing++; } catch (e) { missing++; }
     }
     all.disabled = false; paint();
-    if (!bytes) { alert(noAudio ? '這門課在雲端硬碟上沒有聲音檔。' : '雲端硬碟上找不到這門課的影音。'); return; }
+    if (!bytes) { dyToast(noAudio ? '這門課沒有聲音檔' : '雲端硬碟上找不到這門課的影音'); return; }
     const notes = [missing ? `${missing} 講在雲端硬碟上找不到` : '', noAudio ? `${noAudio} 講沒有聲音檔、不下載` : ''].filter(Boolean).join('，');
     if (!(await offConfirm(`${todo.length} 講${mode() === 'audio' ? '聲音' : ''}${notes ? `（另有 ${notes}）` : ''}`, bytes, true))) return;
     for (const s of todo) await offEnqueue(s);
@@ -378,7 +388,7 @@ function offCourseRow(specs, label = '影音', opts = {}) {
 }
 async function offSection() {
   const ix = await offIndex();
-  const rows = Object.entries(ix).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
+  const rows = Object.entries(ix).filter(([k]) => !OFF_GONE.has(k)).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
   const total = rows.reduce((n, [, e]) => n + (e.state === 'done' ? e.size : e.done), 0);
   const out = h('p', { class: 'status', role: 'status' });
   // 已看完的講次（學習紀錄的「看完」，任一裝置看完都算）；練習影片會重複練，不算
@@ -393,23 +403,15 @@ async function offSection() {
   }
   const list = h('ul', { class: 'list off-list' }, rows.length ? rows.map(([key, e]) => {
     const state = e.state === 'done' ? fmtSize(e.size) : `${e.state === 'paused' ? '暫停' : '下載中'} ${offPct(e)}%（${fmtSize(e.size)}）${e.err ? `・${e.err}` : ''}`;
-    const del = h('button', { type: 'button', class: 'btn quiet', onclick: async () => { await offRemove(key); route(); } }, '刪除');
+    const del = h('button', { type: 'button', class: 'icon-btn del-btn', 'aria-label': `刪除：${e.title}`, onclick: () => offBin([key], '已刪除離線檔') }, svgIcon('trash'));
     const resume = e.state === 'paused' ? h('button', { type: 'button', class: 'btn', onclick: async () => { if (!gHasToken()) { out.textContent = '要先登入 Google 才能下載。'; return; } await offEnqueue({ key }); route(); } }, '繼續下載') : null;
     const href = e.kind === 'practice' ? '#/practice/item/' + encodeURIComponent(e.ref) : e.kind === 'video' ? '#/video/' + encodeURIComponent(e.ref) : '#/lesson/' + encodeURIComponent(e.ref);
     return h('li', { class: 'choice' }, h('a', { href }, h('span', { class: 't' }, e.title), h('span', { class: 'm' }, `${e.kind === 'practice' ? '練習・' : e.kind === 'video' ? '' : '講次・'}${offIsVideo(e) ? '影片' : '聲音'}・${state}${seen.has(key) ? '・已看完' : ''}`)), h('div', { class: 'row' }, resume, del));
   }) : []);
-  const clear = rows.length ? h('button', { type: 'button', class: 'btn quiet danger', onclick: async () => {
-    if (!confirm(`刪除${HERE} 上全部 ${rows.length} 個離線影音（${fmtSize(total)}）？`)) return;
-    for (const [key] of rows) await offRemove(key);
-    route();
-  } }, '刪除全部離線影音') : null;
+  const clear = rows.length ? h('button', { type: 'button', class: 'btn quiet danger', onclick: () => offBin(rows.map(([k]) => k), `已刪除 ${rows.length} 個離線影音`) }, '刪除全部離線影音') : null;
   const doneRows = rows.filter(([key, e]) => seen.has(key) && e.state === 'done');
   const doneBytes = doneRows.reduce((n, [, e]) => n + e.size, 0);
-  const clearDone = doneRows.length ? h('button', { type: 'button', class: 'btn', onclick: async () => {
-    if (!confirm(`刪除已看完的 ${doneRows.length} 講離線檔（${fmtSize(doneBytes)}）？雲端硬碟上的原檔不受影響，之後還能再下載。`)) return;
-    for (const [key] of doneRows) await offRemove(key);
-    route();
-  } }, `刪除已看完的（${doneRows.length} 講、${fmtSize(doneBytes)}）`) : null;
+  const clearDone = doneRows.length ? h('button', { type: 'button', class: 'btn', onclick: () => offBin(doneRows.map(([k]) => k), `已刪除 ${doneRows.length} 講離線檔`) }, `刪除已看完的（${doneRows.length} 講、${fmtSize(doneBytes)}）`) : null;
   offSweep().catch(() => {});
   return [secTitle('離線影音'), h('div', { class: 'card' },
     // 剩餘空間只在最下面「儲存空間」寫一次；說明只留不看就不會知道的那句（其他的已經知道了）

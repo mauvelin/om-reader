@@ -58,10 +58,7 @@ function listNew(name, items) {
   return uid;
 }
 function listDelete(uid) { LREC.practice_lists[uid] = { deleted: true, at: new Date().toISOString() }; lrecSave(); }
-function askListName(cur) {
-  const v = (window.prompt(cur ? '清單的新名稱' : '新清單的名稱', cur || '') || '').trim();
-  return v ? [...v].slice(0, 60).join('') : null;
-}
+const askListName = () => askBox('清單名稱', { ok: '建立', input: '' });
 const isFav = (id) => !!(LREC && LREC.favorites[id] && !LREC.favorites[id].deleted);
 const opened = (id) => !!(LREC && LREC.practice_progress[id]);
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -103,11 +100,7 @@ async function viewPractice(qs) {
   const data = await practiceData();
   const head = h('div', { class: 'doc-head' }, h('h1', null, '練習'));
   if (!data) {
-    const s = await gSettings();
-    return setView(head, h('p', { class: 'note' }, s.enabled && gHasToken()
-      ? '資料包裡還沒有練習目錄。到「同步」頁按「檢查更新」，拿到最新的資料包就會出現。'
-      : '資料包裡還沒有練習目錄。到「同步」頁按「檢查更新」；要播放影片，還要啟用「雲端硬碟影音」並登入 Google。'),
-      h('a', { class: 'btn primary', href: '#/settings' }, '前往設定'));
+    return setView(head, h('p', { class: 'muted' }, '還沒有練習資料。'), h('a', { class: 'btn primary', href: '#/settings' }, '去更新'));
   }
   let view = new URLSearchParams(qs || '').get('view') || pstore('om-practice-view') || 'videos';
   if (!['videos', 'lists', 'log'].includes(view)) view = 'videos';
@@ -199,7 +192,9 @@ function practiceVideos(data) {
     count.textContent = any ? `${current.length}/${data.items.length}` : String(data.items.length);
     clear.hidden = !any;
     start.hidden = any;
-    list.replaceChildren(...(current.length ? current.map((r) => practiceRow(r)) : [h('li', { class: 'muted' }, '沒有符合的影片。試著拿掉一兩個條件，或按「清除」。')]));
+    const rows = current, first = rows.slice(0, 40);   // 先畫看得到的，其餘下一刻再補：打開和打字篩選都不用等幾百支
+    if (rows.length > first.length) setTimeout(() => { if (current === rows) list.append(...rows.slice(first.length).map((r) => practiceRow(r))); }, 30);
+    list.replaceChildren(...(first.length ? first.map((r) => practiceRow(r)) : [h('li', { class: 'muted' }, '沒有符合的影片。試著拿掉一兩個條件，或按「清除」。')]));
     random.disabled = !current.length;
   };
   let typing;
@@ -306,15 +301,14 @@ function practiceListsPane() {
   return box;
 }
 function practiceLists(data, editing, repaint) {
-  const add = h('button', { type: 'button', class: 'btn', onclick: () => { const name = askListName(); if (name) { listNew(name); repaint(); } } }, svgIcon('plus'), '新增清單');
-  const top = h('div', { class: 'row p-listbar' }, add,
-    h('span', { class: 'muted' }, '在影片頁按「＋」把影片放進清單。清單會和其他裝置同步。'));
+  const add = h('button', { type: 'button', class: 'btn', onclick: async () => { const name = await askListName(); if (name) { listNew(name); repaint(); } } }, svgIcon('plus'), '新增清單');
+  const top = h('div', { class: 'row p-listbar' }, add);
   const wrap = h('ul', { class: 'p-lists' });
   for (const l of data.lists) {
-    if (l.kind === 'user' && !l.rows.length) {
+    if (l.kind === 'user' && !l.rows.length && editing !== l.uid) {
       wrap.append(h('li', { class: 'card p-list' },
         h('div', { class: 'p-lhead' }, h('div', null, h('h3', null, h('span', { class: 'tag' }, P_KIND.user), ' ', l.name),
-          h('p', { class: 'muted' }, '還沒有影片。到影片頁按「＋」加進來。')), userListTools(l, false, repaint))));
+          h('p', { class: 'muted' }, '還沒有影片。到影片頁按「＋」加進來。')), userListTools(l, repaint))));
       continue;
     }
     if (l.kind === 'user' && editing === l.uid) { wrap.append(userListEditor(l, data, repaint)); continue; }
@@ -339,7 +333,7 @@ function practiceLists(data, editing, repaint) {
       h('div', { class: 'p-lhead' }, h('div', null, h('h3', null, h('span', { class: 'tag' }, P_KIND[l.kind] || ''), ' ', l.name),
         h('p', { class: 'muted' }, [l.teacher, `${l.rows.length} ${unit}`, total ? `共 ${total} 分` : '', progress, stale ? `上次 ${gapDays} 天前` : ''].filter(Boolean).join('・'))),
         h('div', { class: 'row' }, action, stale ? h('button', { type: 'button', class: 'btn quiet', onclick: fresh }, '重新一輪') : null,
-          l.kind === 'user' ? userListTools(l, true, repaint) : null)),
+          l.kind === 'user' ? userListTools(l, repaint) : null)),
       strip,
       h('details', { open: l.rows.length <= 8 }, h('summary', null, `全部 ${l.rows.length} ${unit}`),
         h('ol', { class: 'p-entries' }, l.rows.map((r, k) => h('li', { class: (done[k] ? 'opened' : '') + (k === next ? ' next' : '') },
@@ -352,12 +346,10 @@ function practiceLists(data, editing, repaint) {
   }
   return h('div', null, top, data.lists.length ? wrap : h('p', { class: 'muted' }, '還沒有清單。'));
 }
-// 自排清單的管理鈕：（有影片時）編輯順序、改名、刪除
-function userListTools(l, canEdit, repaint) {
+// 自排清單的管理：一顆筆，點開可以改名、調順序、移出、刪除整份
+function userListTools(l, repaint) {
   return h('div', { class: 'row p-ltools' },
-    canEdit ? h('button', { type: 'button', class: 'btn quiet', onclick: () => repaint(l.uid) }, '編輯') : null,
-    h('button', { type: 'button', class: 'btn quiet', onclick: () => { const name = askListName(l.name); if (name && name !== l.name) { listSave(l.uid, name, l.items); repaint(); } } }, '改名'),
-    h('button', { type: 'button', class: 'btn quiet', onclick: () => { const { name, items } = l; listDelete(l.uid); repaint(); dyToast('已刪除清單', () => { listSave(l.uid, name, items); repaint(); }); } }, '刪除'));
+    h('button', { type: 'button', class: 'icon-btn', 'aria-label': `編輯清單：${l.name}`, onclick: () => repaint(l.uid) }, svgIcon('pen')));
 }
 // 編輯順序：每支一列，往上、往下、移出清單；改完就存（目錄裡已經沒有的影片照樣留在紀錄裡，只是不顯示）
 function userListEditor(l, data, repaint) {
@@ -366,9 +358,13 @@ function userListEditor(l, data, repaint) {
   const save = (next) => { listSave(l.uid, l.name, [...next, ...hidden]); repaint(l.uid); };
   const move = (k, d) => { const next = [...ids]; [next[k], next[k + d]] = [next[k + d], next[k]]; save(next); };
   const ic = (icon, label, onclick, disabled) => h('button', { type: 'button', class: 'btn quiet p-ic', 'aria-label': label, title: label, onclick, disabled: disabled || null }, svgIcon(icon));
+  const name = h('input', { type: 'text', class: 'csearch', maxlength: '60', autocomplete: 'off', enterkeyhint: 'done', 'aria-label': '清單名稱', value: l.name });
+  name.addEventListener('change', () => { const v = name.value.trim(); if (v) { l.name = v; listSave(l.uid, v, l.items); } else name.value = l.name; });
+  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
+  const drop = () => { const { name: was, items } = l; listDelete(l.uid); repaint(); dyToast('已刪除清單', () => { listSave(l.uid, was, items); repaint(); }); };
   return h('li', { class: 'card p-list p-editing' },
-    h('div', { class: 'p-lhead' }, h('h3', null, h('span', { class: 'tag' }, P_KIND.user), ' ', l.name),
-      h('button', { type: 'button', class: 'btn primary', onclick: () => repaint() }, '完成')),
+    h('div', { class: 'p-lhead p-namerow' }, name, h('button', { type: 'button', class: 'icon-btn del-btn', 'aria-label': '刪除清單', onclick: drop }, svgIcon('trash')),
+      h('button', { type: 'button', class: 'btn primary', 'aria-label': '完成', onclick: () => repaint() }, svgIcon('done'))),
     h('ol', { class: 'p-entries p-edit' }, ids.map((id, k) => {
       const r = data.byId.get(id);
       return h('li', null, h('span', { class: 'eno' }, `${k + 1}.`),
@@ -387,7 +383,7 @@ function addToListPanel(item) {
         listSave(uid, l.name, e.target.checked ? (cur.includes(item.id) ? cur : [...cur, item.id]) : cur.filter((x) => x !== item.id));
       } }), ' ', l.name, h('small', { class: 'muted' }, ` ${l.items.length} 支`)));
     panel.replaceChildren(h('p', { class: 'muted' }, rows.length ? '勾選要放進的清單：' : '還沒有自排清單。'), ...rows,
-      h('button', { type: 'button', class: 'btn quiet', onclick: () => { const name = askListName(); if (name) { listNew(name, [item.id]); paint(); } } }, svgIcon('plus'), '新清單'));
+      h('button', { type: 'button', class: 'btn quiet', onclick: async () => { const name = await askListName(); if (name) { listNew(name, [item.id]); paint(); } } }, svgIcon('plus'), '新清單'));
   };
   const btn = h('button', { type: 'button', class: 'btn quiet p-ic', 'aria-label': '加入清單', title: '加入清單', 'aria-expanded': 'false',
     onclick: () => { panel.hidden = !panel.hidden; btn.setAttribute('aria-expanded', String(!panel.hidden)); if (!panel.hidden) paint(); } }, svgIcon('plus'));
@@ -400,12 +396,17 @@ function practiceLogView(data) {
   const since = dayKey(new Date(Date.now() - 60 * 86400000));
   const recent = rows.filter((r) => r.day >= since);
   const total = recent.reduce((s, r) => s + (r.minutes || 0), 0);
-  const wrap = h('div', null, h('p', { class: 'muted' }, recent.length ? `近 60 天練了 ${recent.length} 次、共 ${total} 分鐘。有開學習紀錄同步時，會和其他裝置同步。` : '近 60 天還沒有紀錄。播放時看到 80%，或按打勾圖示（練完了），就會記一筆。'));
+  const wrap = h('div', { class: 'p-log' }, h('p', { class: 'muted' }, recent.length ? `近 60 天 ${recent.length} 次・${total} 分鐘` : '近 60 天還沒有紀錄。看到 80% 或按打勾，就會記一筆。'));
   let day = null, ul = null;
   for (const r of recent) {
     if (r.day !== day) { day = r.day; wrap.append(secTitle(day)); ul = h('ul', { class: 'list' }); wrap.append(ul); }
     const item = data.byId.get(r.id);
-    const del = h('button', { type: 'button', class: 'btn quiet', onclick: () => { LREC.practice_log[r.k] = { deleted: true, at: new Date().toISOString() }; lrecSave(); wrap.replaceWith(practiceLogView(data)); } }, '刪除');
+    const del = h('button', { type: 'button', class: 'icon-btn del-btn', 'aria-label': '刪除這次紀錄', onclick: () => {
+      const was = LREC.practice_log[r.k], box = wrap.parentNode;
+      const put = (v) => { LREC.practice_log[r.k] = { ...v, at: new Date().toISOString() }; lrecSave(); if (box.isConnected && box.querySelector('.p-log')) box.replaceChildren(practiceLogView(data)); };
+      put({ deleted: true });
+      dyToast('已刪除', () => put(was));
+    } }, svgIcon('trash'));
     ul.append(h('li', { class: 'p-logrow' }, h('a', { class: 'item', href: item ? '#/practice/item/' + encodeURIComponent(item.id) : '#/practice' },
       h('span', { class: 't' }, item ? item.title : '（目錄裡已沒有這支）'),
       h('span', { class: 'm' }, `${r.minutes || '?'} 分・${r.source === 'auto80' ? '看到 80% 自動記' : r.source === 'manual' ? '手動記' : r.source || ''}`)), del));

@@ -325,6 +325,7 @@ function setView(...kids) {
 // 返回快取：文章、清單、搜尋、分類離開時把整個畫面（含展開筆數、篩選、捲動位置）留著，回來直接還原
 const viewCache = new Map();
 let curHash = null;
+let navAgain = false;   // 這次是返回（或切回分頁），不是點連結進來的：app.js 的 route 設定
 const CACHEABLE = /^#\/(p|l|s|c)\/|^#\/browse/;
 function stashView() {
   if (typeof playerRelease === 'function') playerRelease();
@@ -494,18 +495,20 @@ async function seenRows(cat) {
   }
   return rows;
 }
+let histGone = false;   // 剛清除、還能復原
+LOCK_HOOKS.push(() => { histGone = false; });
 async function viewHistory(qs) {
   const cat = await catalog();
   if (!cat) return emptyState();
   const want = new URLSearchParams(qs || '').get('k') || 'all';
-  const rows = await seenRows(cat);
+  const rows = (await seenRows(cat)).filter((r) => !(histGone && r.k === 'note'));
   rows.sort((a, b) => b.at - a.at);
   const KINDS = [['all', '全部'], ['note', '筆記'], ['lesson', '講次'], ['practice', '練習']];
   const count = (k) => (k === 'all' ? rows.length : rows.filter((r) => r.k === k).length);
   const chips = h('div', { class: 'filter-row' }, KINDS.filter(([k]) => k === 'all' || count(k)).map(([k, name]) =>
     h('button', { type: 'button', class: 'filter', 'aria-pressed': String(k === want), onclick: () => {
       const q = k === 'all' ? '' : 'k=' + k;
-      history.replaceState(null, '', location.pathname + location.search + '#/history' + (q ? '?' + q : ''));
+      history.replaceState(history.state, '', location.pathname + location.search + '#/history' + (q ? '?' + q : ''));
       viewHistory(q);
     } }, `${name} ${count(k)}`)));
   const shown = rows.filter((r) => want === 'all' || r.k === want).slice(0, 200);
@@ -514,12 +517,16 @@ async function viewHistory(qs) {
   const label = (k) => (k === today ? '今天' : k === today - 86400000 ? '昨天' : new Date(k).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric', weekday: 'short' }));
   const groups = new Map();
   for (const r of shown) { const k = dayKey(r.at); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
-  const kids = [h('h1', null, '看過'), h('p', { class: 'page-sub' }, '筆記的紀錄是最近 100 頁；講次與練習來自學習紀錄。兩者都會和其他裝置同步。'), chips];
+  const kids = [h('h1', null, '看過'), chips];
   if (!shown.length) kids.push(h('p', { class: 'empty-box' }, '還沒有看過任何東西。'));
   for (const [k, xs] of groups) kids.push(secTitle(label(k)), listOf(xs.map((r) => r.li())));
   if ((want === 'all' || want === 'note') && rows.some((r) => r.k === 'note')) {
     const clear = h('button', { type: 'button', class: 'btn quiet' }, '清除筆記的閱讀紀錄');
-    clear.addEventListener('click', async () => { await clearHistory(); viewHistory(qs); });
+    clear.addEventListener('click', () => {
+      const show = () => { if (location.hash.startsWith('#/history')) viewHistory(qs); };
+      histGone = true; show();
+      dyToast('已清除', () => { histGone = false; show(); }, async () => { histGone = false; await clearHistory(); show(); });
+    });
     kids.push(h('div', { class: 'row' }, clear));
   }
   setView(...kids);
@@ -1119,7 +1126,7 @@ function htmlLink(href, from) {
   if (d) { location.hash = pageHref(d.p) + (at && /^html?$/.test(extOf(d.p)) ? '?h=' + encodeURIComponent(at) : ''); return; }   // 帶著 #：跳到那張卡
   const dir = p.replace(/\/$/, '');
   if (CAT && CAT.docs.some((x) => x.l === dir)) { location.hash = '#/l/' + enc(dir); return; }
-  alert(`這個連結指向手機上沒有的檔案：\n${p || href}\n（在 OM repo 以外，或沒有進 git）`);
+  dyToast(`手機上沒有這個檔：${p || href}`);
 }
 
 // 全站搜尋也找課程（課名）與練習（標題、風格、老師、系列、摘要、標籤；練習目錄的同一套欄位）：

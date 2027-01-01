@@ -213,7 +213,7 @@ async function viewVideos(qs) {
   const chip = (label, on, fnc) => h('button', { type: 'button', class: 'filter', 'aria-pressed': String(!!on), onclick: () => { fnc(); open = ''; render(); } }, label);
   const clear = h('button', { type: 'button', class: 'btn quiet', onclick: () => { Object.assign(st, { db: '', seen: '', q: '' }); q.value = ''; open = ''; render(); } }, '清除');
   const render = () => {
-    if (location.hash.startsWith('#/videos') && location.hash !== myHash()) history.replaceState(null, '', location.pathname + location.search + myHash());
+    if (location.hash.startsWith('#/videos') && location.hash !== myHash()) history.replaceState(history.state, '', location.pathname + location.search + myHash());
     const items = (data && data.items) || [];
     const words = st.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const found = items.filter((x) => videoMatch(x, words));
@@ -281,7 +281,7 @@ async function viewVideo(id, qs) {
   if (!x) return setView(h('h1', null, '找不到這支影片'), h('p', { class: 'muted' }, h('a', { href: '#/videos' }, '回影片清單')));
   // 「下一支」帶 ?auto=1 進來：先把它從網址拿掉（按上一頁回來不會又自動播）
   const autoplay = new URLSearchParams(qs || '').get('auto') === '1';
-  if (autoplay) history.replaceState(null, '', location.pathname + location.search + '#/video/' + encodeURIComponent(id));
+  if (autoplay) history.replaceState(history.state, '', location.pathname + location.search + '#/video/' + encodeURIComponent(id));
   // 上一支／下一支：照清單篩過、排過的順序；從首頁等別處進來、清單裡沒有這支時，照全部影片的預設順序
   const qd = videoQueue();
   const useQ = !!(qd && Array.isArray(qd.ids) && qd.ids.includes(id));
