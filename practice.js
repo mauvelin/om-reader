@@ -357,7 +357,7 @@ function userListTools(l, canEdit, repaint) {
   return h('div', { class: 'row p-ltools' },
     canEdit ? h('button', { type: 'button', class: 'btn quiet', onclick: () => repaint(l.uid) }, '編輯') : null,
     h('button', { type: 'button', class: 'btn quiet', onclick: () => { const name = askListName(l.name); if (name && name !== l.name) { listSave(l.uid, name, l.items); repaint(); } } }, '改名'),
-    h('button', { type: 'button', class: 'btn quiet', onclick: () => { if (window.confirm(`刪除清單「${l.name}」？清單裡的影片不會被刪。`)) { listDelete(l.uid); repaint(); } } }, '刪除'));
+    h('button', { type: 'button', class: 'btn quiet', onclick: () => { const { name, items } = l; listDelete(l.uid); repaint(); dyToast('已刪除清單', () => { listSave(l.uid, name, items); repaint(); }); } }, '刪除'));
 }
 // 編輯順序：每支一列，往上、往下、移出清單；改完就存（目錄裡已經沒有的影片照樣留在紀錄裡，只是不顯示）
 function userListEditor(l, data, repaint) {
