@@ -6,7 +6,7 @@ const rcNew = () => ({ m: '', f: 'all', d: '', word: '', list: false, limit: 40,
 const rcDocs = new Map();   // 知識庫裡的舊日記：路徑 → 自己寫的段落；上鎖就清掉
 LOCK_HOOKS.push(() => rcDocs.clear());
 const rcMark = (f) => (f.id === 'diary' ? 'line' : f.run ? 'run' : f.type === 'check' ? 'dot' : f.type === 'multi' ? 'box' : 'line');
-const RC_INK = { run: 'madder', dot: 'indigo', box: 'moss' };
+const RC_INK = { run: 'madder', dot: 'apricot', box: 'persimmon' };   // 和記帳的分類同色；app.css 的 .rc .mk 也要一起改
 const rcSign = (kind) => h('i', { class: 'mk ' + kind });
 const rcMonthText = (m) => `${m.slice(0, 4) === dyDay().slice(0, 4) ? '' : m.slice(0, 4) + ' 年 '}${Number(m.slice(5))} 月`;
 const rcGap = (a, b) => Math.round((dyDate(b) - dyDate(a)) / 86400000);
@@ -112,7 +112,7 @@ async function viewDiary() {
     const ul = h('ul', null, months.map((m) => {
       const n = sum.get(m) || 0, i = h('i', { 'data-n': n || null, class: n > top ? 'over' : null }), x = Number(m.slice(5));
       i.style.setProperty('height', Math.min(1, n / top) * 80 + '%');
-      if (m === keep.m) i.style.setProperty('background', `var(--ink-${ink})`);
+      if (m === keep.m) i.style.setProperty('background', `var(--dye-${ink})`);
       return h('li', null, h('button', { type: 'button', 'aria-current': m === keep.m ? 'true' : null, 'aria-label': `${m.slice(0, 4)} 年 ${x} 月，${n} 天`, onclick: () => toMonth(m) },
         h('span', { class: 'ms-col', 'aria-hidden': 'true' }, i), h('span', { class: 'm', 'aria-hidden': 'true' }, x === 1 ? [m.slice(0, 4), h('br'), '1 月'] : `${x} 月`)));
     }));
@@ -177,6 +177,7 @@ async function viewDiary() {
     if (my !== turn) return;   // 等舊日記的時候又換了別的
     if (!typing) {
       const pick = h('input', { type: 'month', class: 'dy-pick', value: keep.m, max: thisMonth(), 'aria-label': '選月份' });
+      dyReset(pick, thisMonth);
       pick.addEventListener('change', () => { if (/^\d{4}-\d{2}$/.test(pick.value) && pick.value <= thisMonth()) toMonth(pick.value); });
       head.replaceChildren(...(keep.list ? [h('h1', null, '全部紀錄'), h('div', { class: 'dy-step' }, icon('close', '回到月曆', () => { keep.list = false; keep.word = q.value = ''; keep.limit = 40; paint(); }))]
         : [h('div', { class: 'dy-date' }, h('h1', null, rcMonthText(keep.m)), pick), h('div', { class: 'dy-step' }, icon('search', '找紀錄', async () => { keep.list = true; await paint(); q.focus(); }),

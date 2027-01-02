@@ -212,10 +212,19 @@ function dyElsewhere(here) {
 }
 
 /* ── 共用：日期列與分段 ── */
+// iPhone 日期選單的「重置」會把值清成空白：改成回到 home() 那一天。電腦上只刪掉一格、還沒打完的不算
+function dyReset(input, home) {
+  for (const k of ['input', 'change']) input.addEventListener(k, () => {
+    if (input.value || input.validity.badInput) return;
+    input.value = home();
+    if (k === 'input') input.dispatchEvent(new Event('change'));
+  });
+}
 function dyHead(day, base) {
   const today = dyDay();
   const go = (d) => { location.hash = `#/${base}${d === today ? '' : '?d=' + d}`; };
   const pick = h('input', { type: 'date', class: 'dy-pick', value: day, max: today, 'aria-label': '選日期' });
+  dyReset(pick, () => today);
   pick.addEventListener('change', () => { if (pick.value && pick.value <= today) go(pick.value); });
   return h('div', { class: 'dy-head' },
     h('div', { class: 'dy-date' }, h('h1', null, dyDayText(day)), h('span', { class: 'muted' }, `星期${WEEK[dyDate(day).getDay()]}`), pick),
@@ -454,6 +463,7 @@ function dyForm(cur, day, done, init) {
   const amt = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', class: 'dy-amt', placeholder: '0', 'aria-label': '金額', value: v.amount });
   const title = h('input', { type: 'text', autocomplete: 'off', enterkeyhint: 'done', placeholder: '買了什麼', 'aria-label': '買了什麼', value: v.title });
   const date = h('input', { type: 'date', max: dyDay(), value: v.day, 'aria-label': '日期' });
+  dyReset(date, () => (cur ? cur.day : dyDay()));
   // 少填的寫在那一列旁邊，補上就消失
   const need = {};
   const ask = (k) => (need[k] = h('span', { class: 'dy-need', role: 'alert' }));
