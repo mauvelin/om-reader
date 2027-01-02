@@ -226,7 +226,7 @@ async function viewVideos(qs) {
   const clear = h('button', { type: 'button', class: 'btn jump icon-only', 'aria-label': '清除條件', onclick: () => { Object.assign(st, { db: '', seen: '', q: '' }); q.value = ''; open = ''; render(); } }, svgIcon('close'));
   // 排序鈕固定在原處，只重畫前面的下拉鈕：更新清單時會一直重畫，整排換掉的話開著的排序選單會被關掉
   const drops = h('span', { class: 'v-drops' }), panelBox = h('div');
-  filters.append(h('div', { class: 'p-bar' }, drops, clear, sel), panelBox);
+  filters.append(h('div', { class: 'p-bar' }, drops, clear, h('span', { class: 'p-sortbox' }, sel)), panelBox);
   const render = () => {
     if (location.hash.startsWith('#/videos') && location.hash !== myHash()) history.replaceState(history.state, '', location.pathname + location.search + myHash());
     const items = (data && data.items) || [];

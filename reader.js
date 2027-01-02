@@ -334,6 +334,7 @@ function setView(...kids) {
   viewAbort.abort();
   viewAbort = new AbortController();
   view.replaceChildren(...kids.filter((k) => k != null));
+  if (typeof pdfSweep === 'function') pdfSweep();   // 離開的 PDF 關掉背景程式、釋放畫過的頁
   window.scrollTo(0, 0);
 }
 // 返回快取：文章、清單、搜尋、分類離開時把整個畫面（含展開筆數、篩選、捲動位置）留著，回來直接還原
@@ -362,6 +363,7 @@ function restoreView(hash) {
   viewCache.delete(hash);
   view.replaceChildren(...c.nodes);
   blobUrls = c.urls;
+  if (typeof pdfSweep === 'function') pdfSweep();   // 離開的關掉，回來的重新開
   requestAnimationFrame(() => window.scrollTo(0, c.scroll));
   return true;
 }

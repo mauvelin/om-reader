@@ -621,7 +621,7 @@ li.choice .row { margin: 0; }
 .p-bar { display: flex; gap: 6px; align-items: center; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--sp-4)); padding: 0 var(--sp-4) 2px; }
 .p-bar::-webkit-scrollbar { display: none; }
 .p-bar .btn.jump { flex: none; }
-.p-bar .btn.jump.on { background: var(--sel-bg); border-color: var(--sel-line); }
+.p-bar .btn.jump.on { background-color: var(--sel-bg); border-color: var(--sel-line); }
 .p-bar .btn.icon-only { min-width: var(--hit); padding: 4px 9px; }
 .p-bar .btn.icon-only .i { width: 18px; height: 18px; }
 /* 練習的篩選列：四顆下拉加兩顆圖示，在 390 寬的手機上整排放得下 */
@@ -804,7 +804,11 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
 .p-filters + .v-login:not(:empty) { margin-bottom: var(--sp-3); }
 .v-sub { margin-top: 0; }
 .v-sub > :not(:empty) + :not(:empty)::before { content: "・"; }
-.p-bar .p-sort { margin-left: auto; }
+/* 下拉選單不能用 ::after 放大範圍：選單本身做到 44 但不畫框，看得到的框由外層畫，和旁邊的按鈕一樣高 */
+.p-sortbox { position: relative; flex: none; display: flex; margin: -4px 0 -4px auto; }
+.p-sortbox::before { content: ""; position: absolute; inset: 4px 0; background: var(--chip); border: 1px solid var(--line2); border-radius: var(--r-btn); }
+.p-sortbox .btn.jump.p-sort { position: relative; min-height: var(--hit); background-color: transparent; border-color: transparent; }
+.p-sortbox:has(.on)::before { background: var(--sel-bg); border-color: var(--sel-line); }
 .v-drops { display: contents; }
 .v-list > li.v-row { display: flex; align-items: center; gap: var(--sp-2); padding-right: var(--sp-3); }
 .v-list > li.v-row > a.item { flex: 1; min-width: 0; }
@@ -904,10 +908,10 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
 @media (max-width: 640px) { .daily :is(.dy-new, .dy-form, .dy-review, .dy-edit, .dy-write) .row > .btn:first-child { flex: 1; justify-content: center; } }
 
 /* 手指的範圍至少 44：排得緊的小按鈕外觀不變，只把按得到的範圍往上下放大 */
-:is(.lesson-ctl, .p-bar, .p-count, .head-row, .ctools, .ctool-slot, .chapter-head, .src-row, .lesson-right > .seg-tabs) :is(.btn, .filter, label.check), .p-tick, .crumb a { position: relative; }
+:is(.lesson-ctl, .p-bar, .p-count, .head-row, .v-head, .ctools, .ctool-slot, .chapter-head, .src-row, .lesson-right > .seg-tabs) :is(.btn, .filter, label.check), .p-tick, .crumb a { position: relative; }
 .crumb a { display: inline-block; }
 .crumb a::after { content: ""; position: absolute; inset: -12px -10px; }
-:is(.lesson-ctl, .p-bar, .p-count, .head-row, .ctools, .ctool-slot, .chapter-head, .src-row, .lesson-right > .seg-tabs) :is(.btn, .filter, label.check)::after { content: ""; position: absolute; inset: -5px 0; }
+:is(.lesson-ctl, .p-bar, .p-count, .head-row, .v-head, .ctools, .ctool-slot, .chapter-head, .src-row, .lesson-right > .seg-tabs) :is(.btn, .filter, label.check)::after { content: ""; position: absolute; inset: -5px 0; }
 .chapter-head .btn.ch-btn::after { inset: -6px 0; }
 .p-tick::after { content: ""; position: absolute; inset: -7px 0; }
 .p-bar { padding-top: 4px; padding-bottom: 4px; }
@@ -948,7 +952,7 @@ dialog.ask:has(input) { margin: 18vh auto auto; }   /* 有輸入框：放上面�
 /* 首頁：不畫分隔線，靠間距與粗細分層；顏色在圖示和左側色條（和 .list 同一種，一則一段） */
 .home .sec-title { margin-bottom: var(--sp-1); align-items: center; }
 .home > section:first-of-type .sec-title { margin-top: 0; }
-:is(.home, .daily) .sec-title > a { display: inline-flex; align-items: center; justify-content: flex-end; min-width: var(--hit); min-height: var(--hit); margin: -12px 0; padding-left: var(--sp-4); }
+:is(.home, .daily) .sec-title > a { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: flex-end; min-width: var(--hit); min-height: var(--hit); margin: -12px 0; padding-left: var(--sp-4); }
 a.tap { display: inline-flex; align-items: center; min-height: var(--hit); }
 .hm-list { list-style: none; margin: 0; padding: 0; }
 .hm-row { display: flex; gap: var(--sp-3); min-height: var(--hit); padding: var(--sp-2) 0; color: var(--fg); text-decoration: none; }
