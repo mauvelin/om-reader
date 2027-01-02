@@ -289,7 +289,7 @@ async function viewCourses(cat, lane) {
   }
   const ex = await learnExport();
   const grp = ex && ex.courses && ex.courses.by_course;
-  const row = (c, dot) => {
+  const row = (c) => {
     const all = courseAll(c);
     const done = all.filter((l) => (lessonProgress(l) || {}).completed).length;
     const g = grp && grp[c.id] ? grp[c.id] : {};
@@ -299,7 +299,7 @@ async function viewCourses(cat, lane) {
     const a = h('a', { class: 'item', href: '#/course/' + encodeURIComponent(c.id) }, h('span', { class: 't' }, c.title),
       h('span', { class: 'm' }, media, [notesOnly(c) ? '只有筆記' : `${all.length} 講`, done ? `已看完 ${done}` : '', c.handouts.length ? `講義 ${c.handouts.length}` : '',
         c.notes.length ? `我的筆記 ${c.notes.length}` : '', g.teacher_label || '', ...tags.filter((x) => x !== '只有筆記')].filter(Boolean).join('・')));
-    return h('li', null, dot === true ? areaColor(a, null, c.category) : a);   // 標題已經有領域色的，列上不再放
+    return h('li', null, areaColor(a, null, c.category));
   };
   if (grp) {   // 資料包裡算好的分組（App 不移植分組規則）
     const shown = [...byCat.values()].flat();
@@ -317,20 +317,19 @@ async function viewCourses(cat, lane) {
       const urank = (c) => { const k = uorder.indexOf((grp[c.id] || {}).unit); return k < 0 ? 999 : k; };
       for (const sub of [...subjects.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'zh-Hant'))) {
         const list = subjects.get(sub).slice().sort((a, b) => urank(a) - urank(b) || a.title.localeCompare(b.title, 'zh-Hant'));
-        const one = new Set(list.map((c) => c.category)).size === 1;   // 同一科同一個領域：顏色只在科目標題放一次
-        kids.push(h('div', { class: 'sec-title subject' }, h('span', null, one ? areaColor(h('span', { class: 'sec-dot' }), null, list[0].category) : null, sub), h('span', { class: 'm' }, String(list.length))), listOf(list.map((c) => row(c, !one))));
+        kids.push(h('div', { class: 'sec-title subject' }, h('span', null, sub), h('span', { class: 'm' }, String(list.length))), listOf(list.map(row)));
       }
     } else {   // 舊資料包：主題 → 老師
       for (const sub of [...subjects.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'zh-Hant'))) {
         kids.push(h('div', { class: 'sec-title subject' }, sub));
         const tm = new Map();
         for (const c of subjects.get(sub)) { const t = (grp[c.id] || {}).teacher || '未標示'; if (!tm.has(t)) tm.set(t, []); tm.get(t).push(c); }
-        for (const [teacher, list] of tm) kids.push(h('div', { class: 'teacher-head' }, teacher), listOf(list.map((c) => row(c, true))));
+        for (const [teacher, list] of tm) kids.push(h('div', { class: 'teacher-head' }, teacher), listOf(list.map(row)));
       }
     }
   } else {
     for (const [k, list] of [...byCat].sort((a, b) => b[1].length - a[1].length)) {
-      kids.push(h('div', { class: 'sec-title' }, h('span', null, areaColor(h('span', { class: 'sec-dot' }), null, k), k)), listOf(list.map((c) => row(c))));
+      kids.push(h('div', { class: 'sec-title' }, h('span', null, k)), listOf(list.map(row)));
     }
     kids.push(h('p', { class: 'muted' }, '登入 Google 後，會依主題分組，並顯示開課單位與概念。'));
   }
