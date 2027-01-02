@@ -149,11 +149,21 @@ function videoSorted(items, k) {
     : k === 'short' ? (a, b) => dur(a) - dur(b) : (a, b) => dur(b) - dur(a);
   return items.map((x, i) => [x, i]).sort((a, b) => cmp(a[0], b[0]) || (k === 'short' || k === 'long' ? 0 : part(a[0]) - part(b[0])) || a[1] - b[1]).map((x) => x[0]);
 }
-// 搜尋：標題（含頻道名）、帳號、Notion 主題；fq＝findQuery 的結果
+// 主題：規則由資料包指定（catalog.ui.video_themes：groups＝[{ name, words, pages }]、rest＝都對不上的）。
+// 先看指定的 Notion 頁，再看標題有沒有那些字，第一個對上的就是；資料包沒有規則時用說明檔的 database
+const videoThemes = () => (typeof CAT !== 'undefined' && CAT && CAT.ui && CAT.ui.video_themes) || null;
+function videoTheme(x) {
+  const m = x.meta || {}, r = videoThemes();
+  if (!r) return m.database || '其他';
+  const page = String(m.notion_page || '').replace(/-/g, ''), title = String(m.title || '').toLowerCase();
+  const g = r.groups.find((y) => page && y.pages && page in y.pages) || r.groups.find((y) => y.words.some((w) => title.includes(w.toLowerCase())));
+  return g ? g.name : r.rest;
+}
+// 搜尋：標題（含頻道名）、帳號、主題；fq＝findQuery 的結果
 function videoMatch(x, fq) {
   if (!fq.any) return true;
   const m = x.meta || {};
-  const hay = [videoTitle(x), m.author, m.database, x.source].filter(Boolean).join(' ').toLowerCase();
+  const hay = [videoTitle(x), m.author, videoTheme(x), x.source].filter(Boolean).join(' ').toLowerCase();
   return fq.hits(hay);
 }
 // 清單篩過、排過的順序，給影片頁的「上一支／下一支」用（存在這個分頁的 sessionStorage）
@@ -185,7 +195,7 @@ function videoListRow(x, pos, onTick) {
       'aria-label': done ? '看過了，按一下取消' : '標成看過', onclick: () => onTick(x, !done) }, done ? '✓' : ''));
 }
 // 進清單：先畫手機上存的，登入中就到雲端硬碟重讀一次再重畫。
-// 加搜尋、排序、依 Notion 主題分、看過沒有；版面同練習目錄（搜尋框、一排下拉鈕、數字＋清除＋排序），
+// 加搜尋、排序、依主題分、看過沒有；版面同練習目錄（搜尋框、一排下拉鈕、數字＋清除＋排序），
 // 說明文字都拿掉。篩選條件寫在網址上，從影片頁按上一頁回來照樣在。
 async function viewVideos(qs) {
   const params = new URLSearchParams(qs || '');
@@ -222,16 +232,17 @@ async function viewVideos(qs) {
     const items = (data && data.items) || [];
     const fq = findQuery(st.q);
     const found = items.filter((x) => videoMatch(x, fq));
-    // 主題＝Notion 主題 DB（說明檔的 database）；只有一個主題時不顯示這顆鈕
+    // 只有一個主題時不顯示這顆鈕；都對不上的那一類排最後
     const dbs = new Map();
-    items.forEach((x) => { const d = x.meta.database || '其他'; dbs.set(d, 0); });
-    found.forEach((x) => { const d = x.meta.database || '其他'; dbs.set(d, dbs.get(d) + 1); });
+    items.forEach((x) => dbs.set(videoTheme(x), 0));
+    found.forEach((x) => { const d = videoTheme(x); dbs.set(d, dbs.get(d) + 1); });
+    const rest = (videoThemes() || {}).rest;
     if (st.db && !dbs.has(st.db)) st.db = '';
-    const base = found.filter((x) => !st.db || (x.meta.database || '其他') === st.db);
+    const base = found.filter((x) => !st.db || videoTheme(x) === st.db);
     const nOf = (k) => base.filter((x) => videoSeen(pos, x.id) === (k === 'none' ? '' : k)).length;
     const seenLabel = (VIDEO_SEEN.find(([k]) => k === st.seen) || [])[1];
     drops.replaceChildren(...[dbs.size > 1 ? drop('db', st.db || '主題', !!st.db) : null, drop('seen', st.seen ? seenLabel : '看過', !!st.seen)].filter(Boolean));
-    const panel = open === 'db' ? [chip(`全部 ${found.length}`, !st.db, () => { st.db = ''; }), ...[...dbs].sort((a, b) => b[1] - a[1]).map(([d, n]) => chip(`${d} ${n}`, st.db === d, () => { st.db = d; }))]
+    const panel = open === 'db' ? [chip(`全部 ${found.length}`, !st.db, () => { st.db = ''; }), ...[...dbs].sort((a, b) => (a[0] === rest) - (b[0] === rest) || b[1] - a[1]).map(([d, n]) => chip(`${d} ${n}`, st.db === d, () => { st.db = d; }))]
       : open === 'seen' ? VIDEO_SEEN.map(([k, label]) => chip(`${label} ${k ? nOf(k) : base.length}`, st.seen === k, () => { st.seen = k; })) : null;
     panelBox.replaceChildren(panel ? h('div', { class: 'p-panel' }, panel) : '');
     filters.hidden = find.hidden = !items.length;
@@ -251,6 +262,7 @@ async function viewVideos(qs) {
   // 從影片頁回來：捲回原來的位置
   list.addEventListener('click', (e) => { if (e.target.closest('a.item')) { try { sessionStorage.setItem('om-video-scroll', JSON.stringify({ hash: myHash(), y: window.scrollY })); } catch (err) { /* 略過 */ } } });
   const cached = await videosCached();
+  await catalog().catch(() => null);   // 主題的規則在資料包裡
   // 沒登入：只放一顆鈕（說明句子多餘）
   const askLogin = (label) => { status.textContent = ''; login.replaceChildren(h('button', { type: 'button', class: cached ? 'btn jump' : 'btn primary', 'aria-label': label, onclick: () => gLogin({ returnHash: location.hash }).catch((e) => { status.textContent = e.message; }) }, svgIcon('sync'), cached ? '登入更新' : label)); };
   setView(h('div', { class: 'doc-head' }, h('nav', { class: 'crumb' }, h('a', { href: '#/courses' }, '課程')), h('div', { class: 'v-head' }, h('h1', null, '影片'), cached ? login : null), h('p', { class: 'page-sub v-sub' }, count, status)),
