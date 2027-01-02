@@ -132,7 +132,7 @@ async function videoMark(id, on) {
 
 /* ── 畫面 ── */
 // 排序：預設＝貼文日期新到舊；選過的記在這支手機。同一則貼文的幾段一律照段次排。
-const VIDEO_SORTS = [['', '貼文日期新到舊'], ['old', '貼文日期舊到新'], ['saved', '最近存進來的'], ['short', '長度短到長'], ['long', '長度長到短']];
+const VIDEO_SORTS = [['', '新到舊'], ['old', '舊到新'], ['saved', '最近存的'], ['short', '短到長'], ['long', '長到短']];
 const VIDEO_SEEN = [['', '全部'], ['none', '沒看過'], ['half', '看到一半'], ['done', '看完了']];
 function videoSortStore(v) {
   try { if (v === undefined) return localStorage.getItem('om-video-sort') || ''; if (v) localStorage.setItem('om-video-sort', v); else localStorage.removeItem('om-video-sort'); } catch (e) { return ''; }
@@ -190,12 +190,14 @@ function videoListRow(x, pos, onTick) {
 async function viewVideos(qs) {
   const params = new URLSearchParams(qs || '');
   const st = { db: params.get('db') || '', seen: params.get('seen') || '', q: params.get('q') || '', sort: VIDEO_SORTS.some(([k]) => k === videoSortStore()) ? videoSortStore() : '' };
-  const status = h('p', { class: 'status', role: 'status' });
+  const status = h('span', { role: 'status' });
+  const login = h('div', { class: 'v-login' });   // 沒登入：標題右邊的更新鈕；手機上還沒有清單時放在空白處
   const list = h('ul', { class: 'list p-items v-list' });
   const filters = h('div', { class: 'p-filters' });
   const q = h('input', { type: 'search', class: 'csearch', enterkeyhint: 'search', placeholder: '搜尋標題、帳號、主題', 'aria-label': '搜尋影片' });
   q.value = st.q;
-  const count = h('p', { class: 'muted' });
+  const find = findBox(q);
+  const count = h('span');
   const sel = h('select', { class: 'btn jump p-sort' + (st.sort ? ' on' : ''), 'aria-label': '排序' }, VIDEO_SORTS.map(([k, label]) => h('option', { value: k }, label)));
   sel.value = st.sort;
   const pos = await videoPos().catch(() => ({}));
@@ -211,7 +213,10 @@ async function viewVideos(qs) {
   const drop = (key, label, on) => h('button', { type: 'button', class: 'btn jump' + (on ? ' on' : ''), 'aria-expanded': String(open === key),
     onclick: () => { open = open === key ? '' : key; render(); } }, label, svgIcon(open === key ? 'up' : 'down'));
   const chip = (label, on, fnc) => h('button', { type: 'button', class: 'filter', 'aria-pressed': String(!!on), onclick: () => { fnc(); open = ''; render(); } }, label);
-  const clear = h('button', { type: 'button', class: 'btn quiet', onclick: () => { Object.assign(st, { db: '', seen: '', q: '' }); q.value = ''; open = ''; render(); } }, '清除');
+  const clear = h('button', { type: 'button', class: 'btn jump icon-only', 'aria-label': '清除條件', onclick: () => { Object.assign(st, { db: '', seen: '', q: '' }); q.value = ''; open = ''; render(); } }, svgIcon('close'));
+  // 排序鈕固定在原處，只重畫前面的下拉鈕：更新清單時會一直重畫，整排換掉的話開著的排序選單會被關掉
+  const drops = h('span', { class: 'v-drops' }), panelBox = h('div');
+  filters.append(h('div', { class: 'p-bar' }, drops, clear, sel), panelBox);
   const render = () => {
     if (location.hash.startsWith('#/videos') && location.hash !== myHash()) history.replaceState(history.state, '', location.pathname + location.search + myHash());
     const items = (data && data.items) || [];
@@ -225,14 +230,14 @@ async function viewVideos(qs) {
     const base = found.filter((x) => !st.db || (x.meta.database || '其他') === st.db);
     const nOf = (k) => base.filter((x) => videoSeen(pos, x.id) === (k === 'none' ? '' : k)).length;
     const seenLabel = (VIDEO_SEEN.find(([k]) => k === st.seen) || [])[1];
-    const bar = h('div', { class: 'p-bar' }, dbs.size > 1 ? drop('db', st.db || '主題', !!st.db) : null, drop('seen', st.seen ? seenLabel : '看過', !!st.seen));
+    drops.replaceChildren(...[dbs.size > 1 ? drop('db', st.db || '主題', !!st.db) : null, drop('seen', st.seen ? seenLabel : '看過', !!st.seen)].filter(Boolean));
     const panel = open === 'db' ? [chip(`全部 ${found.length}`, !st.db, () => { st.db = ''; }), ...[...dbs].sort((a, b) => b[1] - a[1]).map(([d, n]) => chip(`${d} ${n}`, st.db === d, () => { st.db = d; }))]
       : open === 'seen' ? VIDEO_SEEN.map(([k, label]) => chip(`${label} ${k ? nOf(k) : base.length}`, st.seen === k, () => { st.seen = k; })) : null;
-    filters.replaceChildren(bar, panel ? h('div', { class: 'p-panel' }, panel) : '');
-    filters.hidden = !items.length;
+    panelBox.replaceChildren(panel ? h('div', { class: 'p-panel' }, panel) : '');
+    filters.hidden = find.hidden = !items.length;
     const shown = videoSorted(base.filter((x) => !st.seen || videoSeen(pos, x.id) === (st.seen === 'none' ? '' : st.seen)), st.sort);
     const any = !!(st.db || st.seen || st.q.trim());
-    count.textContent = !data ? '' : any ? `${shown.length}/${items.length}` : String(items.length);   // 同練習目錄：只寫數字
+    count.textContent = !items.length ? '' : any ? `${shown.length}／${items.length} 支` : `${items.length} 支`;
     clear.hidden = !any;
     list.replaceChildren(...(shown.length ? shown.map((x) => videoListRow(x, pos, tick))
       : [h('li', { class: 'empty' }, !data ? '還沒讀過影片清單。' : items.length ? '沒有符合的影片。' : '還沒有影片。')]));
@@ -247,9 +252,9 @@ async function viewVideos(qs) {
   list.addEventListener('click', (e) => { if (e.target.closest('a.item')) { try { sessionStorage.setItem('om-video-scroll', JSON.stringify({ hash: myHash(), y: window.scrollY })); } catch (err) { /* 略過 */ } } });
   const cached = await videosCached();
   // 沒登入：只放一顆鈕（說明句子多餘）
-  const askLogin = (label) => status.replaceChildren(h('button', { type: 'button', class: 'btn', onclick: () => gLogin({ returnHash: location.hash }).catch((e) => { status.textContent = e.message; }) }, label));
-  setView(h('div', { class: 'doc-head' }, h('nav', { class: 'crumb' }, h('a', { href: '#/courses' }, '課程')), h('h1', null, '影片')),
-    findBox(q), filters, h('div', { class: 'p-count' }, count, clear, sel), status, list);
+  const askLogin = (label) => { status.textContent = ''; login.replaceChildren(h('button', { type: 'button', class: cached ? 'btn jump' : 'btn primary', 'aria-label': label, onclick: () => gLogin({ returnHash: location.hash }).catch((e) => { status.textContent = e.message; }) }, svgIcon('sync'), cached ? '登入更新' : label)); };
+  setView(h('div', { class: 'doc-head' }, h('nav', { class: 'crumb' }, h('a', { href: '#/courses' }, '課程')), h('div', { class: 'v-head' }, h('h1', null, '影片'), cached ? login : null), h('p', { class: 'page-sub v-sub' }, count, status)),
+    find, filters, cached ? null : login, list);
   paint(cached);
   try {
     const back = JSON.parse(sessionStorage.getItem('om-video-scroll') || 'null');

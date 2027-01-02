@@ -579,8 +579,8 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .sec-title.subject { font-size: 1.05em; color: var(--fg); }
 .doc-head.head-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .doc-head.head-row h1 { margin-bottom: 0; }
-.head-row .btn.jump, .p-bar .btn.jump, .p-count .btn { gap: 4px; min-height: 36px; padding: 4px 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.head-row .btn.jump .i, .p-bar .btn.jump .i, .p-count .btn .i { width: 16px; height: 16px; color: var(--muted); }
+.head-row .btn.jump, .v-head .btn.jump, .p-bar .btn.jump, .p-count .btn { gap: 4px; min-height: 36px; padding: 4px 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.head-row .btn.jump .i, .v-head .btn.jump .i, .p-bar .btn.jump .i, .p-count .btn .i { width: 16px; height: 16px; color: var(--muted); }
 .teacher-head { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-label); font-weight: var(--fw-strong); color: var(--muted); }
 .list a.item .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .concept-arrow { margin-left: 4px; color: var(--fg); text-decoration: none; }
@@ -628,10 +628,10 @@ li.choice .row { margin: 0; }
 .p-count > p { flex: 1; margin: 0; }
 .media-ico { display: inline-flex; gap: 3px; margin-right: 6px; vertical-align: -2px; }
 .media-ico .i { width: 14px; height: 14px; color: var(--muted); }
-.p-count .p-sort { flex: none; max-width: 9.5em; font: inherit; font-size: 14px; color: inherit; -webkit-appearance: none; appearance: none; text-overflow: ellipsis;
+:is(.p-count, .p-bar) .p-sort { flex: none; max-width: 9.5em; font: inherit; font-size: 14px; color: inherit; -webkit-appearance: none; appearance: none; text-overflow: ellipsis;
   padding-right: 26px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 8px center; background-size: 14px 14px; }
-.p-count .p-sort.on { background-color: var(--sel-bg); border-color: var(--sel-line); }
+:is(.p-count, .p-bar) .p-sort.on { background-color: var(--sel-bg); border-color: var(--sel-line); }
 .btn[hidden] { display: none; }
 .p-energy { display: inline-block; width: 9px; height: 9px; margin-right: 5px; border: 1.5px solid currentColor; box-sizing: border-box; vertical-align: 0; }
 .p-energy[data-e="活力"] { background: currentColor; }
@@ -789,6 +789,15 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
 .list a.item.p-item.flash .p-body { background: var(--sel-bg); }
 
 /* 影片收藏清單：每列右邊一個「看過」勾選鈕（同練習清單的「練過」）；看過的標題變淡 */
+.v-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: var(--hit); }
+.v-head h1 { margin: 0; }
+.v-login .btn { gap: 6px; }
+.v-head + .v-sub { margin-bottom: 0; }
+.p-filters + .v-login:not(:empty) { margin-bottom: var(--sp-3); }
+.v-sub { margin-top: 0; }
+.v-sub > :not(:empty) + :not(:empty)::before { content: "・"; }
+.p-bar .p-sort { margin-left: auto; }
+.v-drops { display: contents; }
 .v-list > li.v-row { display: flex; align-items: center; gap: var(--sp-2); padding-right: var(--sp-3); }
 .v-list > li.v-row > a.item { flex: 1; min-width: 0; }
 .v-list > li.v-row.seen a.item .t { color: var(--muted); font-weight: var(--fw-regular); }
