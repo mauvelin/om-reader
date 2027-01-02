@@ -176,7 +176,8 @@ h1 { font-size: var(--fs-page); line-height: 1.35; margin: 0 0 var(--sp-2); font
 .tile .m { display: block; font-size: var(--fs-label); color: var(--muted); line-height: var(--lh-ui); margin-top: var(--sp-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dot { width: 9px; height: 9px; background: var(--fam, var(--line2)); flex: none; }
 
-/* ── 按鈕（全站一套，照學習 App）：次要＝卡底＋框；主要＝紫填；安靜＝無框 ── */
+/* ── 按鈕（全站一套，照學習 App）：次要＝卡底＋框；主要＝紫填；安靜＝透明底＋框。
+   有字的按鈕沒有例外都看得到邊界；只有播放控制列和只有圖示的鈕不畫框 ── */
 .btn {
   min-height: var(--hit); padding: 8px 16px; font: inherit; font-size: var(--fs-chip); font-weight: var(--fw-strong); line-height: var(--lh-ui);
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; text-decoration: none;
@@ -185,7 +186,9 @@ h1 { font-size: var(--fs-page); line-height: 1.35; margin: 0 0 var(--sp-2); font
 .btn:active { background: var(--chip); transform: translateY(1px); }
 .btn.primary { color: var(--on-color); background: var(--accent); border-color: transparent; }
 .btn.primary:active { background: color-mix(in srgb, var(--accent) 76%, var(--fg)); }
-.btn.quiet { background: transparent; border-color: transparent; color: var(--muted); }
+.btn.quiet { background: transparent; color: var(--muted); }
+.btn.quiet:is(.p-ic, .dock-ic), :is(.lesson-ctl, .p-ctl) .btn.quiet { border-color: transparent; }
+.lesson-ctl .btn.fold:not([data-to]) { border-color: var(--line2); }   /* 「收起」「展開」是字，不是圖示 */
 .btn.danger { color: var(--danger); }
 .btn:disabled { color: var(--faint); background: var(--chip); border-color: var(--line); cursor: default; transform: none; }
 .btn svg.i { width: 18px; height: 18px; }
@@ -197,7 +200,7 @@ h1 { font-size: var(--fs-page); line-height: 1.35; margin: 0 0 var(--sp-2); font
 .tag.warn { color: var(--warn); background: transparent; border: 1px solid currentColor; font-weight: var(--fw-strong); }
 .filter {
   display: inline-flex; align-items: center; gap: 6px; min-height: var(--hit); padding: 4px 12px; font: inherit; font-size: var(--fs-chip);
-  color: var(--fg); background: var(--chip); border: 1px solid transparent; border-radius: var(--r-btn); cursor: pointer;
+  color: var(--fg); background: var(--chip); border: 1px solid var(--line2); border-radius: var(--r-btn); cursor: pointer;
 }
 .filter[aria-pressed="true"] { color: var(--fg); background: var(--sel-bg); border-color: var(--sel-line); font-weight: var(--fw-strong); }
 .filter .dot { width: 8px; height: 8px; }
@@ -416,9 +419,9 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .lesson-right > .seg-tabs > .find-open { margin-left: auto; flex: none; }
 .media-row .mchip { border: 0; background: transparent; gap: 6px; overflow: visible; }
 /* 比照分頁鈕（.filter，不要白底）：沒選＝淺色底無框，選中＝跟選中的分頁同一種 */
-.media-row .mchip-main { border: 1px solid transparent; border-radius: var(--r-btn); background: var(--chip); }
+.media-row .mchip-main { border: 1px solid var(--line2); border-radius: var(--r-btn); background: var(--chip); }
 .media-row .mchip.sel .mchip-main { background: var(--sel-bg); border-color: var(--sel-line); }
-.media-row .mchip .off-btn { border: 1px solid transparent; border-radius: var(--r-btn); background: var(--chip); }
+.media-row .mchip .off-btn { border: 1px solid var(--line2); border-radius: var(--r-btn); background: var(--chip); }
 .chapter-head { flex-wrap: nowrap; justify-content: space-between; }
 .chapter-head .ch-title { min-width: 0; }
 .ch-handouts { list-style: none; margin: 0 0 var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: 0; }
@@ -848,12 +851,14 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
 .dy-jots, .dy-ledger { list-style: none; margin: var(--sp-5) 0 0; padding: 0; }
 .dy-open { display: flex; gap: var(--sp-3); width: 100%; min-height: var(--hit); padding: var(--sp-2) 0; font: inherit; text-align: left; color: var(--fg); background: none; border: 0; cursor: pointer; align-items: baseline; }
 .dy-open:active { background: var(--chip); }
-.dy-open.empty .dy-text { color: var(--muted); font-size: var(--fs-chip); }
+.dy-open.empty .dy-text { color: var(--fg); font-size: var(--fs-chip); }
 .dy-when { flex: none; width: 44px; font-size: var(--fs-label); color: var(--muted); }
 .dy-text { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .dy-q { margin: 0 0 var(--sp-2); }
 .dy-row { display: flex; align-items: baseline; gap: var(--sp-3); padding: 4px 0; }
 .dy-row .dy-open, .dy-write { flex: 1; min-width: 0; }
+/* 還沒填的是按鈕，跟同一區的「記一下」同一個樣子；填了之後是內容，整列可點、不畫框 */
+.dy-row .dy-open.empty { flex: none; width: auto; align-items: center; padding: 4px 12px; background: var(--chip); border: 1px solid var(--line2); border-radius: var(--r-btn); }
 .dy-name { flex: none; width: 44px; font-size: var(--fs-chip); color: var(--muted); }
 .dy-row .dy-name { color: var(--fg); }
 .dy-row .filter svg.i { width: 18px; height: 18px; }
@@ -869,7 +874,6 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
 .dy-amtrow span { color: var(--muted); }
 .dy-amtrow .dy-amt { flex: 1; min-width: 0; font: inherit; font-size: 36px; font-weight: var(--fw-strong); line-height: 1.4; color: var(--fg); background: none; border: 0; border-radius: 0; padding: 0; text-align: right; }
 .daily .dy-amt::placeholder { color: var(--faint); font-weight: var(--fw-regular); }
-.daily .filter:not([aria-pressed="true"]):not([aria-current]) { border-color: var(--line); }
 .dy-pickrow { display: flex; align-items: flex-start; gap: var(--sp-3); margin: var(--sp-3) 0; }
 .dy-pickrow > .dy-name { line-height: var(--hit); }
 .daily .dy-pickrow input[type="date"] { width: auto; min-height: var(--hit); padding: 6px 10px; }
