@@ -3,8 +3,9 @@
 // OM Reader 是 iPhone／iPad 的唯讀閱讀器（PWA）。
 // 資料：從私有資料 repo（GitHub API＋唯讀 token）差異同步進 IndexedDB，之後全程離線讀。
 // 本檔不含任何資料、repo 名稱或 token；設定只存在使用者的裝置上。
-// 手機上的每個檔與 token 都以 AES-GCM 加密，金鑰由 Face ID 通行金鑰的 PRF 導出、只放在記憶體；
-// App 在背景超過 5 分鐘就丟掉金鑰，回來要重新 Face ID。
+// 手機上的每個檔與 token 都以 AES-GCM 加密，金鑰由 Face ID 通行金鑰的 PRF 導出。
+// 一天解鎖一次：導出的金鑰以「不可匯出」的形式存在這台裝置，到凌晨四點為止，這段時間重開不必再看臉。
+// App 在背景超過 5 分鐘仍會清掉記憶體裡的金鑰和內容，回來時用存著的那把接回；「立刻上鎖」連存著的也刪。
 'use strict';
 
 /* ════════ 小工具 ════════ */
@@ -170,6 +171,7 @@ async function setupLock() {
   lock.check = await seal(te.encode('om-reader-ok'), key);
   await kvSet('lock', lock);
   KEY = key;
+  await keepKey(key);
 }
 let updateInfo = null;
 async function checkUpdates() {
@@ -190,6 +192,40 @@ let unlockStep = () => {};
 // 解鎖畫面要不要自己叫出 Face ID：打開、上鎖、離開一下再回來各叫一次（app.js lockScreen）。
 // 系統會限制沒人按就叫的次數，所以取消後不再自動叫，留按鈕
 let askNow = true;
+/* ── 一天解鎖一次 ── */
+function dayEnd(now = new Date()) {   // 凌晨四點換日：晚上過了十二點還在用，不會突然要再看臉
+  const d = new Date(now);
+  if (d.getHours() >= 4) d.setDate(d.getDate() + 1);
+  d.setHours(4, 0, 0, 0);
+  return d.getTime();
+}
+async function keepKey(key) { try { await Promise.race([kvSet('day-key', { key, at: Date.now(), until: dayEnd() }), new Promise((r) => setTimeout(r, 1500))]); } catch (e) { /* 存不了就每次看臉 */ } }
+async function forgetKey() { await idbDel('kv', 'day-key'); }
+const keyFits = async (lock, key) => { try { return td.decode(await open_(lock.check, key)) === 'om-reader-ok'; } catch (e) { return false; } };
+let reopening = null;
+// 用今天存著的金鑰接回；沒有、過期、時鐘被往回調、和開啟鎖對不上，都回 false，照常看臉
+function reopen() {
+  if (!reopening) reopening = (async () => {
+    try {
+      const r = await kvGet('day-key');
+      if (!r) return false;
+      const now = Date.now(), lock = await kvGet('lock');
+      if (!(now >= r.at && now < r.until) || !lock || !await keyFits(lock, r.key)) { await forgetKey(); return false; }
+      if (!await kvGet('day-key')) return false;   // 檢查的途中按了「立刻上鎖」
+      await letIn(r.key);
+      return true;
+    } catch (e) { return false; }
+  })().finally(() => { reopening = null; });
+  return reopening;
+}
+async function letIn(key) {
+  KEY = key;
+  unlockStep('接回登入前的頁面…');
+  // 各模組解鎖後的事：單一模組失敗或超過 5 秒都不擋解鎖
+  for (const f of UNLOCK_HOOKS) { try { await Promise.race([f(), new Promise((r) => setTimeout(r, 5000))]); } catch (e) { /* 略過 */ } }
+  unlockStep('開啟頁面…');
+  setTimeout(checkUpdates, 1500);
+}
 async function unlock(signal) {
   unlockStep('讀取開啟鎖設定…');
   const lock = await kvGet('lock');
@@ -197,14 +233,9 @@ async function unlock(signal) {
   const prf = await prfFromPasskey(lock, signal);
   unlockStep('解開金鑰…');
   const key = await deriveKey(prf, unb64u(lock.hkdfSalt));
-  try { if (td.decode(await open_(lock.check, key)) !== 'om-reader-ok') throw new Error(); }
-  catch (e) { throw new Error('金鑰不符：這把通行金鑰不是當初設定的那一把'); }
-  KEY = key;
-  unlockStep('接回登入前的頁面…');
-  // 各模組解鎖後的事：單一模組失敗或超過 5 秒都不擋解鎖
-  for (const f of UNLOCK_HOOKS) { try { await Promise.race([f(), new Promise((r) => setTimeout(r, 5000))]); } catch (e) { /* 略過 */ } }
-  unlockStep('開啟頁面…');
-  setTimeout(checkUpdates, 1500);
+  if (!await keyFits(lock, key)) throw new Error('金鑰不符：這把通行金鑰不是當初設定的那一把');
+  await keepKey(key);
+  await letIn(key);
 }
 // 其他模組在上鎖／解鎖時要做的事（例：雲端硬碟模組清掉記憶體裡解密過的檔名快取；登入回來後接回原頁）
 const LOCK_HOOKS = [];

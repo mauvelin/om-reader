@@ -4,6 +4,7 @@
 async function wipeAll() {
   playerClose();
   gForget();
+  await forgetKey().catch(() => {});
   lockNow();
   const d = await db(); d.close(); dbp = null;
   await new Promise((res) => { const r = indexedDB.deleteDatabase(DB_NAME); r.onsuccess = r.onerror = r.onblocked = res; });
@@ -158,7 +159,7 @@ async function viewSettings() {
       out.textContent = e.status === 401 ? 'token 無效或已過期，請貼上新的 token。' : e.status === 404 ? '找不到 repo：名稱錯誤或 token 沒授權。' : '檢查失敗：' + (e.message || e);
     } finally { checkBtn.disabled = false; }
   });
-  const lockBtn = h('button', { type: 'button', class: 'btn', onclick: async () => { const t = $('.dy-toast'); if (t) await t.dyEnd(); lockNow(); route(); } }, svgIcon('lock'), '立刻上鎖');
+  const lockBtn = h('button', { type: 'button', class: 'btn', onclick: async () => { const t = $('.dy-toast'); if (t) await t.dyEnd(); await forgetKey(); lockNow(); askNow = false; route(); } }, svgIcon('lock'), '立刻上鎖');
   const clearBtn = h('button', { type: 'button', class: 'btn quiet danger' }, `刪除${HERE} 上的全部資料`);
   clearBtn.addEventListener('click', async () => {
     if (!await askBox(`刪除${HERE} 上的全部資料、token 與開啟鎖設定？資料 repo 不受影響，之後可以重新同步。${await dyWipeWarning()}`, { ok: '全部刪除', danger: true })) return;
@@ -280,6 +281,7 @@ async function route() {
       return setView(h('h1', null, '這個瀏覽器不支援'), h('p', null, '需要通行金鑰與 Web Crypto（iOS 18 的 Safari／主畫面 App 都有）。'));
     }
     const hasLock = !!(await kvGet('lock'));
+    if (hasLock && !KEY && await reopen()) return route();   // 今天解鎖過：直接接回（接回時可能換了頁，重來一次）
     const locked = !hasLock || !KEY;
     document.body.classList.toggle('locked', locked);
     updateChrome(hash, locked);
