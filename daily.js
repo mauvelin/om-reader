@@ -204,8 +204,9 @@ function dyElsewhere(here) {
   const links = new Map();
   for (const x of dyAll().values()) {
     const e = x.e;
-    if (!x.rivals.length || here(e) || e.kind === 'view' || (e.kind === 'daily' && !dyField(e.field))) continue;
+    if (!x.rivals.length || here(e) || e.kind === 'view' || e.kind === 'mark' || (e.kind === 'daily' && !dyField(e.field))) continue;
     if (e.kind === 'expense') links.set('#/money?m=' + e.day.slice(0, 7), `${Number(e.day.slice(5, 7))} 月的記帳`);
+    else if (e.kind === 'week') links.set('#/week?d=' + e.day, `${dyDayText(e.day)}那一週`);
     else links.set('#/today?d=' + e.day, `${dyDayText(e.day)}的日記`);
   }
   return links.size ? h('p', { class: 'dy-else', role: 'status' }, h('span', null, '兩台裝置改得不一樣，還沒選要留哪一版：'), [...links].map(([u, t]) => h('a', { href: u }, t))) : '';
@@ -231,7 +232,7 @@ function dyHead(day, base) {
     h('div', { class: 'dy-step' },
       h('a', { class: 'icon-btn', href: '#/diary', 'aria-label': '紀錄', onclick: () => { if (day !== today) rcOpen(day); } }, svgIcon('clock')),
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': '前一天', onclick: () => go(dyShift(day, -1)) }, svgIcon('back')),
-      day === today ? null : h('button', { type: 'button', class: 'btn quiet', onclick: () => go(today) }, '今天'),
+      day === today ? null : h('button', { type: 'button', class: 'btn quiet', onclick: () => go(today) }, '回今天'),
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': '後一天', disabled: day >= today, onclick: () => go(dyShift(day, 1)) }, svgIcon('chev'))));
 }
 const dySeg = (on) => h('nav', { class: 'dy-seg', 'aria-label': '記帳、查帳、小結' },
@@ -399,7 +400,7 @@ async function viewToday(qs) {
     // 凌晨 4 點前的複盤算前一天的
     const rday = day === today && new Date().getHours() < 4 ? dyShift(day, -1) : day;
     if (years) { const was = $('.dy-years', root); years.open = !!(was && was.open); }   // 重畫時開著的還是開著
-    root.replaceChildren(dyHead(day, 'today'), dyElsewhere((e) => e.kind !== 'expense' && (e.day === day || (e.kind === 'review' && e.day === rday))), h('div', { class: 'dy-new' }, t, h('div', { class: 'row' }, save), out), dySyncLine(),
+    root.replaceChildren(wkTabs('today', day), dyHead(day, 'today'), dyElsewhere((e) => e.kind !== 'expense' && e.kind !== 'week' && (e.day === day || (e.kind === 'review' && e.day === rday))), h('div', { class: 'dy-new' }, t, h('div', { class: 'row' }, save), out), dySyncLine(),
       ...(jots.length ? [h('ol', { class: 'dy-jots' }, jots.map(dyJot))] : []),
       ...dyReview(rday), ...dyDaily(day), years);
   };

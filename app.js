@@ -317,6 +317,7 @@ async function route() {
     else if (hash.startsWith('#/ledger')) await viewLedger();
     else if (hash.startsWith('#/month')) await viewMonth(hash.split('?')[1] || '');
     else if (hash.startsWith('#/diary')) await viewDiary();
+    else if (hash.startsWith('#/week')) await viewWeek(hash.split('?')[1] || '');
     else if (hash.startsWith('#/settings')) await viewSettings();
     else await viewHome();
     const y = !moved ? y0 : navAgain ? posKept.get(hash) : 0;
@@ -346,7 +347,7 @@ function updateChrome(hash, locked) {
   // 課程頁、講次頁算「課程」分頁；分類、看過從首頁進，算首頁；同步在頂列右邊
   const tab = hash.startsWith('#/courses') || hash.startsWith('#/c/') || hash.startsWith('#/course/') || hash.startsWith('#/lesson/') || hash.startsWith('#/video') ? 'courses'
     : hash.startsWith('#/practice') ? 'practice'
-    : /^#\/(today|diary)/.test(hash) ? 'today'
+    : /^#\/(today|diary|week)/.test(hash) ? 'today'
     : /^#\/(money|account|ledger|month)/.test(hash) ? 'money'
     : hash.startsWith('#/history') ? 'home'
       : hash.startsWith('#/settings') ? 'settings'

@@ -4,6 +4,7 @@
 //   log/<年-月>/<裝置>.json   這台裝置在那個月新增或改過的內容；每台只寫自己的檔，所以不會互相覆蓋
 //   log/<年>-01/notion.json  以前在別的地方記的，一次匯入；每一則有 old: true，App 只讀，要改就另存一版在自己的檔
 //   inbox/<任意>.json         捷徑送來的單則內容；App 只讀
+//   calendar/…                行程的備份，App 只讀（week.js）
 // 同一則（id 相同）有好幾個版本時，at 最新的勝出。seen＝改這一版時看過各台裝置的哪一版；
 // 勝出的那一版沒看過的其他版本＝兩台同時改，兩版都留著給使用者選，不自動丟掉。
 // 存檔先寫進這台裝置（加密）再送出；沒有網路就留著，下次打開或連上網路再送。
@@ -12,7 +13,7 @@
 const DY_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const DY_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DY_FILE = /^(?:log\/\d{4}-\d{2}\/[a-z0-9-]{1,40}|inbox\/[^/]+)\.json$/;
-const DY_KINDS = new Set(['jot', 'review', 'daily', 'expense', 'view']);   // view＝使用者自己存的查帳視圖（title 是名稱、text 是條件的 JSON）
+const DY_KINDS = new Set(['jot', 'review', 'daily', 'expense', 'view', 'week', 'mark']);   // view＝使用者自己存的查帳視圖（title 是名稱、text 是條件的 JSON）；week＝一週寫的三件事（field）；mark＝某個行程有沒有做（ref 是行程的 id、title 是原因）
 // config.json 沒有寫的部分用這份通用的預設
 const DY_DEFAULTS = {
   review_question: '今天有什麼想留下來的？',
@@ -365,6 +366,9 @@ async function dySyncOnce() {
     }
     st.at = Date.now();
     await dyPersist();
+    // 行程另外存；讀不到不算日記同步失敗，下次再試
+    if (alive()) await calPull(gh, tree).catch(() => {});
+    if (!alive()) return null;
     DYS.last = { ok: true, at: st.at, bad };
   } catch (e) {
     if (!alive()) return null;
