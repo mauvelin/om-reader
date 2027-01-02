@@ -136,24 +136,25 @@ h1 { font-size: var(--fs-page); line-height: 1.35; margin: 0 0 var(--sp-2); font
 .sec-title {
   display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2);
   font-size: var(--fs-label); color: var(--muted); font-weight: var(--fw-strong); letter-spacing: .04em;
-  margin: var(--sp-6) 0 var(--sp-2); padding-bottom: 6px; border-bottom: 1px solid var(--line);
+  margin: var(--sp-6) 0 var(--sp-2);
 }
 .sec-title a { font-weight: var(--fw-regular); text-decoration: none; }
 .page-sub { color: var(--muted); font-size: var(--fs-chip); margin: 0 0 var(--sp-4); }
 
-/* ── 卡片、清單列（方角；族色＝6px 方角左條） ── */
+/* ── 卡片、清單列 ── 清單不畫框也不畫線，靠粗體標題和間距分開；領域色是左邊獨立一欄的小方塊，標題換行也對齊。
+   例外：有時長色塊的練習和影片清單（.p-item）保留白底和線，站遠一點也分得出哪一支 ── */
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 0; padding: var(--sp-4); margin: 0 0 var(--sp-3); box-shadow: var(--shadow-card); }
-.list { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-card); }
-.list > li + li { border-top: 1px solid var(--line); }
-.list a.item {
-  display: block; padding: var(--sp-3) var(--sp-4) var(--sp-3) calc(var(--sp-4) + 2px); text-decoration: none; color: var(--fg); min-height: var(--hit);
-  box-shadow: inset 6px 0 0 var(--fam, transparent); transition: background var(--t-fast);
-}
+.list { list-style: none; margin: 0; padding: 0; }
+.list a.item { position: relative; display: block; margin: 0 calc(-1 * var(--sp-2)); padding: var(--sp-2); text-decoration: none; color: var(--fg); min-height: var(--hit); transition: background var(--t-fast); }
+.list:has(> li > a.has-area) a.item { padding-left: calc(var(--sp-2) + 18px); }
+.list a.item.has-area::before { content: ""; position: absolute; left: var(--sp-2); top: calc(var(--sp-2) + .75em - 5px); width: 10px; height: 10px; background: var(--fam); }
+.list:has(> li > a.p-item) { background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-card); }
+.list:has(> li > a.p-item) > li + li { border-top: 1px solid var(--line); }
 .list a.item:active { background: var(--chip); }
 .item .t { display: block; font-weight: var(--fw-strong); line-height: 1.5; overflow-wrap: anywhere; }
 .item .m { display: block; font-size: var(--fs-label); color: var(--muted); line-height: var(--lh-ui); margin-top: 2px; overflow-wrap: anywhere; }
 .item .snip { display: block; font-size: var(--fs-chip); color: var(--fg); margin-top: var(--sp-1); line-height: 1.6; overflow-wrap: anywhere; }
-.list .empty { padding: var(--sp-4); color: var(--muted); font-size: var(--fs-chip); }
+.list .empty { padding: var(--sp-2) 0; color: var(--muted); font-size: var(--fs-chip); }
 
 /* 磚（領域地圖、分類）：方角卡，族色方點 */
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
@@ -310,7 +311,6 @@ details.aux summary { min-height: var(--hit); display: flex; align-items: center
 .empty-box { padding: var(--sp-5) var(--sp-4); border: 1px dashed var(--line2); color: var(--muted); font-size: var(--fs-chip); }
 
 /* 第二批（2026-11-03）：領域色延伸、註腳、逐字稿、課程與日記導覽、圖片全螢幕、HTML 全螢幕 */
-.list a.item.has-area { box-shadow: inset 6px 0 0 var(--fam); }
 .area-tag { gap: 6px; color: var(--fg); text-decoration: none; }
 .area-tag .dot, .filter .dot, .sec-dot { width: 9px; height: 9px; background: var(--fam, var(--line2)); display: inline-block; flex: none; }
 .sec-dot { margin-right: 6px; vertical-align: 1px; }
@@ -319,8 +319,9 @@ sup.fn { font-size: .7em; line-height: 0; margin-left: 1px; }
 sup.fn a { text-decoration: none; padding: 0 2px; color: var(--link-line); font-weight: var(--fw-strong); }
 ol.fn-list { list-style: none; counter-reset: none; }
 ol.fn-list > li { position: relative; }
-ol.fn-list > li::before { content: attr(value); position: absolute; left: 10px; top: 13px; font-size: var(--fs-label); color: var(--accent); font-weight: var(--fw-strong); }
-ol.fn-list > li > a.item { padding-left: 34px; }
+ol.fn-list > li::before { content: attr(value); position: absolute; left: 0; top: 10px; font-size: var(--fs-label); color: var(--accent); font-weight: var(--fw-strong); }
+ol.fn-list.list > li > a.item { padding-left: 34px; }
+ol.fn-list.list > li > a.item::before { display: none; }
 .md .ts { display: block; font-size: var(--fs-label); color: var(--muted); margin: 1.2em 0 .1em; font-variant-numeric: tabular-nums; scroll-margin-top: 90px; }
 .md .ts.flash { color: var(--accent); font-weight: var(--fw-strong); }
 .ts-jump { font: inherit; font-size: .88em; color: var(--accent); background: var(--accent-weak); border: 0; border-radius: var(--r-btn); padding: 0 4px; margin: 0 2px; cursor: pointer; }
@@ -576,7 +577,7 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 }
 
 /* P2b-2：主題 → 老師分組、概念、同名檔選單 */
-.sec-title.subject { font-size: 1.05em; color: var(--fg); border-bottom: 1px solid var(--line2); }
+.sec-title.subject { font-size: 1.05em; color: var(--fg); }
 .doc-head.head-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .doc-head.head-row h1 { margin-bottom: 0; }
 .head-row .btn.jump, .p-bar .btn.jump, .p-count .btn { gap: 4px; min-height: 36px; padding: 4px 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -592,7 +593,7 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .concept-where a.tag { color: var(--fg); text-decoration: none; }
 .md a.ts-cite { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--fg); text-decoration-color: var(--accent); text-underline-offset: 3px; }
 .concept-refs h3 a { color: var(--fg); text-decoration-color: var(--link-line); }
-li.choice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); }
+li.choice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) 0; }
 li.choice .row { margin: 0; }
 
 /* 講義「原檔／文字版」切換 */
@@ -637,7 +638,7 @@ li.choice .row { margin: 0; }
 .p-energy[data-e="活力"] { background: currentColor; }
 .p-energy[data-e="平衡"] { background: linear-gradient(to top, currentColor 50%, transparent 50%); }
 .p-star { color: var(--ink-apricot); }
-.list a.item.p-item { display: grid; grid-template-columns: 64px 1fr; gap: 0; padding: 0; }
+.list a.item.p-item { display: grid; grid-template-columns: 64px 1fr; gap: 0; margin: 0; padding: 0; }
 .p-spine { display: flex; flex-direction: column; align-items: center; justify-content: center; background: color-mix(in srgb, var(--c) 13%, var(--card)); box-shadow: inset 6px 0 0 var(--c); padding-left: 6px; color: var(--fg); min-height: 72px; }   /* 顏色只留左邊一條＋淡底，先看到的是片名 */
 .p-spine b { font-size: 24px; line-height: 1; }
 .p-spine small { font-size: 12px; color: var(--muted); }
@@ -646,7 +647,6 @@ li.choice .row { margin: 0; }
 .p-mini .p-body { align-self: center; padding: var(--sp-2) var(--sp-3); }
 .p-body { display: block; padding: var(--sp-3); min-width: 0; }
 .p-body .t, .p-body .m { display: block; }
-.list a.item.p-item.flash { box-shadow: inset 0 0 0 3px var(--sel-line); }
 .p-lists { list-style: none; padding: 0; margin: 0; }
 .p-lhead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--sp-2); }
 .p-lhead h3 { margin: 0; font-size: 1.02em; }
@@ -741,11 +741,9 @@ details.folder .folder-ic { width: 20px; height: 20px; flex: none; color: var(--
 details.folder .folder-name { flex: 1; min-width: 0; font-weight: var(--fw-strong); overflow-wrap: anywhere; }
 details.folder .folder-n { color: var(--muted); font-size: var(--fs-chip); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .folder-body { padding-left: 22px; }
-.folder-tree .list { background: transparent; border: 0; box-shadow: none; margin: 0; }
-.folder-tree .list > li + li { border-top: 0; }
-.folder-tree .list a.item { padding: 8px 2px 8px 26px; border-bottom: 1px solid var(--line); box-shadow: none; min-height: var(--hit); }
+.folder-tree .list a.item { margin: 0; padding: 8px 2px 8px 26px; }
 .folder-tree .list a.item .t { font-weight: var(--fw-regular); }
-.folder-tree .list a.item.has-area { box-shadow: none; }
+.folder-tree .list a.item.has-area::before { display: none; }
 /* 網址清理結果 */
 .clean-url .clean-out { font-family: ui-monospace, Menlo, monospace; font-size: 15px; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; margin: 0 0 var(--sp-2); }
 /* 同步頁「網址清理」的設定步驟與程式碼 */
@@ -758,7 +756,7 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
 /* ── 課程頁目錄與章節標題：線條與底色收斂──
    只留兩條線：目錄下緣一條（跟講次列表分開）、大單元名稱上方的間距不畫線。
    章節標題不畫底線、底色跟頁面一樣（黏在頂端時才看得出它擋住下面）；講義、接著看都改成純文字，不用膠囊 */
-.sec-title.unit-head { border-bottom: 0; padding-bottom: 0; margin: var(--sp-6) 0 0; font-size: var(--fs-body); color: var(--fg); letter-spacing: 0; }
+.sec-title.unit-head { margin: var(--sp-6) 0 0; font-size: var(--fs-body); color: var(--fg); letter-spacing: 0; }
 .chapter-head { border-bottom: 0; padding: 6px 0; margin: var(--sp-4) 0 var(--sp-1); background-color: var(--bg); background-image: var(--paper);
   font-size: var(--fs-label); font-weight: var(--fw-strong); color: var(--fg); }
 .unit-head + .ch-anchor + .chapter-head { margin-top: var(--sp-2); }
@@ -788,7 +786,7 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
 .p-bar .btn.jump.on, .p-count .p-sort.on { background-color: var(--sel-bg); }
 /* 隨機一支選中的那一支：整張卡片一圈選中色的框（畫在最上層，左邊的時長色塊也框進去），
    內文區淺選中底；原本的內陰影被時長色塊蓋住，只框到右半邊 */
-.list a.item.p-item.flash { box-shadow: none; outline: 3px solid var(--sel-line); outline-offset: -3px; }
+.list a.item.p-item.flash { outline: 3px solid var(--sel-line); outline-offset: -3px; }
 .list a.item.p-item.flash .p-body { background: var(--sel-bg); }
 
 /* 影片收藏清單：每列右邊一個「看過」勾選鈕（同練習清單的「練過」）；看過的標題變淡 */
@@ -930,7 +928,7 @@ dialog.ask:has(input) { margin: 18vh auto auto; }   /* 有輸入框：放上面�
 .p-namerow input { flex: 1; min-width: 0; margin: 0; }
 
 /* 首頁：不用卡片和分隔線，靠間距與粗細分層；顏色只在圖示與色點 */
-.home .sec-title { border-bottom: 0; padding-bottom: 0; margin-bottom: var(--sp-1); align-items: center; }
+.home .sec-title { margin-bottom: var(--sp-1); align-items: center; }
 .home > section:first-of-type .sec-title { margin-top: 0; }
 :is(.home, .daily) .sec-title > a { display: inline-flex; align-items: center; justify-content: flex-end; min-width: var(--hit); min-height: var(--hit); margin: -12px 0; padding-left: var(--sp-4); }
 a.tap { display: inline-flex; align-items: center; min-height: var(--hit); }
@@ -967,7 +965,6 @@ body.away .daily { opacity: 0; }   /* 切到別的 App：縮圖看不到內容�
 .dy-seg .filter { flex: 1 1 0; min-width: 0; }
 .daily { padding-bottom: 72px; }   /* 最後一列捲得到提示（.dy-toast）上面，不會被蓋住 */
 /* 這幾頁不畫分隔線（設計規範）：靠間距、粗細和對齊分開 */
-.daily .sec-title { border-bottom: 0; padding-bottom: 0; }
 .daily details.set-more { border-top: 0; }
 .lg-find { display: flex; align-items: center; gap: 4px; position: relative; }
 .lg-find > svg.i { position: absolute; left: 12px; width: 18px; height: 18px; color: var(--muted); pointer-events: none; }
@@ -1031,9 +1028,6 @@ body.away .daily { opacity: 0; }   /* 切到別的 App：縮圖看不到內容�
 .lg-tap:active { background: var(--chip); opacity: .5; }
 .lg-again { display: flex; justify-content: flex-end; padding-bottom: var(--sp-2); }
 .dy-years { margin-top: var(--sp-5); }
-.dy-years .list { background: none; border: 0; box-shadow: none; }
-.dy-years .list > li + li { border-top: 0; }
-.dy-years .list a.item { padding-left: 0; padding-right: 0; }
 .ms-sum .lg-bal { margin: 0; }
 .ms-sum .muted { margin: 0; }
 .ms-list { list-style: none; margin: var(--sp-5) 0 0; padding: 0; }
@@ -1075,12 +1069,8 @@ input:placeholder-shown { text-overflow: ellipsis; }
 .has-go .csearch { padding-right: 46px; }
 .has-go .csearch-go { position: absolute; right: 1px; top: 50%; transform: translateY(-50%); color: var(--muted); }
 
-/* 不畫框線的清單：靠粗體標題和間距分開，領域色只用小方塊 */
-.open-list .list { background: none; border: 0; box-shadow: none; }
-.open-list .list > li + li { border-top: 0; }
-.open-list .list a.item { padding: var(--sp-2) 0; box-shadow: none; }
-.open-list .list .empty { padding: var(--sp-2) 0; }
-.open-list .sec-title { border-bottom: 0; padding-bottom: 0; margin-bottom: var(--sp-1); }
+/* 課程頁：科目標題大一級，領域色放在標題上 */
+.open-list .sec-title { margin-bottom: var(--sp-1); }
 .open-list .sec-title.subject { margin-top: var(--sp-7); font-size: var(--fs-section); letter-spacing: 0; align-items: center; }
 .open-list .sec-title .m { font-size: var(--fs-label); font-weight: var(--fw-regular); color: var(--muted); font-variant-numeric: tabular-nums; }
 .open-list .sec-title .sec-dot { width: 12px; height: 12px; margin-right: var(--sp-2); vertical-align: 0; }
