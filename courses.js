@@ -289,14 +289,14 @@ async function viewCourses(cat, lane) {
   }
   const ex = await learnExport();
   const grp = ex && ex.courses && ex.courses.by_course;
-  const row = (c) => {
+  const row = (c, dot) => {
     const all = courseAll(c);
     const done = all.filter((l) => (lessonProgress(l) || {}).completed).length;
     const g = grp && grp[c.id] ? grp[c.id] : {};
     const tags = g.tags || [];
     // 有影片、有聲音各一個小圖示，放在講數前面（一眼看出來、表達要簡潔）。影片講次另有 mp3 的也算有聲音
     const media = mediaIcons(all);
-    return h('li', null, areaColor(h('a', { class: 'item', href: '#/course/' + encodeURIComponent(c.id) }, h('span', { class: 't' }, c.title),
+    return h('li', null, areaColor(h('a', { class: 'item', href: '#/course/' + encodeURIComponent(c.id) }, h('span', { class: 't' }, dot === true ? h('span', { class: 'sec-dot' }) : null, c.title),
       h('span', { class: 'm' }, media, [notesOnly(c) ? '只有筆記' : `${all.length} 講`, done ? `已看完 ${done}` : '', c.handouts.length ? `講義 ${c.handouts.length}` : '',
         c.notes.length ? `我的筆記 ${c.notes.length}` : '', g.teacher_label || '', ...tags.filter((x) => x !== '只有筆記')].filter(Boolean).join('・'))), null, c.category));
   };
@@ -316,25 +316,26 @@ async function viewCourses(cat, lane) {
       const urank = (c) => { const k = uorder.indexOf((grp[c.id] || {}).unit); return k < 0 ? 999 : k; };
       for (const sub of [...subjects.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'zh-Hant'))) {
         const list = subjects.get(sub).slice().sort((a, b) => urank(a) - urank(b) || a.title.localeCompare(b.title, 'zh-Hant'));
-        kids.push(h('div', { class: 'sec-title subject' }, `${sub}（${list.length}）`), listOf(list.map(row)));
+        const one = new Set(list.map((c) => c.category)).size === 1;   // 同一科同一個領域：顏色只在科目標題放一次
+        kids.push(h('div', { class: 'sec-title subject' }, h('span', null, one ? areaColor(h('span', { class: 'sec-dot' }), null, list[0].category) : null, sub), h('span', { class: 'm' }, String(list.length))), listOf(list.map((c) => row(c, !one))));
       }
     } else {   // 舊資料包：主題 → 老師
       for (const sub of [...subjects.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'zh-Hant'))) {
         kids.push(h('div', { class: 'sec-title subject' }, sub));
         const tm = new Map();
         for (const c of subjects.get(sub)) { const t = (grp[c.id] || {}).teacher || '未標示'; if (!tm.has(t)) tm.set(t, []); tm.get(t).push(c); }
-        for (const [teacher, list] of tm) kids.push(h('div', { class: 'teacher-head' }, teacher), listOf(list.map(row)));
+        for (const [teacher, list] of tm) kids.push(h('div', { class: 'teacher-head' }, teacher), listOf(list.map((c) => row(c, true))));
       }
     }
   } else {
     for (const [k, list] of [...byCat].sort((a, b) => b[1].length - a[1].length)) {
-      kids.push(h('div', { class: 'sec-title' }, h('span', null, areaColor(h('span', { class: 'sec-dot' }), null, k), k)), listOf(list.map(row)));
+      kids.push(h('div', { class: 'sec-title' }, h('span', null, areaColor(h('span', { class: 'sec-dot' }), null, k), k)), listOf(list.map((c) => row(c))));
     }
     kids.push(h('p', { class: 'muted' }, '登入 Google 後，會依主題分組，並顯示開課單位與概念。'));
   }
   if (loose.length) kids.push(h('details', { class: 'aux' }, h('summary', null, `不屬於任何課程（${loose.length}）`), listOf(loose.map((d) => itemLink(d)))));
   kids.push(h('p', { class: 'muted more' }, h('a', { class: 'tap', href: '#/l/' + enc(lane) }, '改看原本的資料夾')));
-  setView(...kids);
+  setView(h('div', { class: 'open-list' }, kids));
 }
 // 舊網址 #/c/<序號>：換成課程 ID
 async function viewCourse(ci) {

@@ -1074,3 +1074,13 @@ input:placeholder-shown { text-overflow: ellipsis; }
 /* 課程的搜尋框：右邊有搜尋鈕 */
 .has-go .csearch { padding-right: 46px; }
 .has-go .csearch-go { position: absolute; right: 1px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+
+/* 不畫框線的清單：靠粗體標題和間距分開，領域色只用小方塊 */
+.open-list .list { background: none; border: 0; box-shadow: none; }
+.open-list .list > li + li { border-top: 0; }
+.open-list .list a.item { padding: var(--sp-2) 0; box-shadow: none; }
+.open-list .list .empty { padding: var(--sp-2) 0; }
+.open-list .sec-title { border-bottom: 0; padding-bottom: 0; margin-bottom: var(--sp-1); }
+.open-list .sec-title.subject { margin-top: var(--sp-7); font-size: var(--fs-section); letter-spacing: 0; align-items: center; }
+.open-list .sec-title .m { font-size: var(--fs-label); font-weight: var(--fw-regular); color: var(--muted); font-variant-numeric: tabular-nums; }
+.open-list .sec-title .sec-dot { width: 12px; height: 12px; margin-right: var(--sp-2); vertical-align: 0; }
