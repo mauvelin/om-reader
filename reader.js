@@ -375,21 +375,41 @@ function emptyState() {
 }
 
 /* ── 首頁：接著看、常用文件、一張以前的卡片、新筆記、領域地圖。程式、設定和說明文件的更新不列 ── */
-// 一列：左邊圖示或色點（領域色），右邊標題與一行說明
+// 一列：有圖示的圖示上領域色；沒有圖示的左邊是一段領域色條（和其他清單一樣）。右邊標題與一行說明
 function homeRow(href, icon, title, meta, area, onclick) {
-  return h('li', null, areaColor(h('a', { class: 'hm-row', href, onclick: onclick || null },
-    icon ? h('span', { class: 'hm-ic' }, svgIcon(icon)) : h('span', { class: 'hm-ic' }, h('span', { class: 'dot' })),
+  return h('li', null, areaColor(h('a', { class: icon ? 'hm-row' : 'hm-row hm-bar', href, onclick: onclick || null },
+    icon ? h('span', { class: 'hm-ic' }, svgIcon(icon)) : null,
     h('span', { class: 'hm-tx' }, h('span', { class: 't' }, title), h('span', { class: 'm' }, meta))), null, area));
 }
-// 筆記、講次、練習合在一起，最近的在前；每一種至少留一列，免得一直看筆記就找不到上到一半的課
+// 筆記、講次、練習合在一起；每一種至少留一列。上到一半的課和練習排最前面（最常點開），筆記在後，各自最近的在前
 async function homeResume(cat, pinned) {
   const rows = (await seenRows(cat)).filter((r) => !r.done && !pinned.has(r.p)).sort((a, b) => b.at - a.at);
   const pick = new Set(['lesson', 'practice', 'note'].map((k) => rows.find((r) => r.k === k)).filter(Boolean));
   for (const r of rows) { if (pick.size >= 4) break; pick.add(r); }
-  return [...pick].sort((a, b) => b.at - a.at).map((r) => r.home());
+  return [...pick].sort((a, b) => (a.k === 'note') - (b.k === 'note') || b.at - a.at).map((r) => r.home());
 }
 // 是內容（原始筆記、個人、wiki），不是程式、報告、說明文件
 const isContent = (d) => /^(raw|self|wiki)(\/|$)/.test(d.l) && !isAux(d);
+// 新筆記：只列內容，不列程式、報告、沒填日期的範本和 ui.recent_exclude 的區塊；首頁列最新四則，「全部」（#/new）列全部
+function freshDocs(cat) {
+  const skip = new Set((cat.ui && cat.ui.recent_exclude) || []);
+  return cat.docs.filter((d) => isContent(d) && !skip.has(d.l) && /^\d{4}-/.test(d.d || '') && d.p.endsWith('.md'))
+    .sort((a, b) => String(b.d).localeCompare(String(a.d)));
+}
+async function viewNew() {
+  const cat = await catalog();
+  if (!cat) return emptyState();
+  const docs = freshDocs(cat), list = listOf([]);
+  list.replaceChildren();
+  const more = h('button', { class: 'btn more', type: 'button', onclick: () => add() }, '再多 100 則');
+  const add = () => {
+    const n = list.childElementCount;
+    list.append(...docs.slice(n, n + 100).map((d) => itemLink(d)));
+    more.hidden = list.childElementCount >= docs.length;
+  };
+  add();
+  setView(h('h1', null, '新筆記'), h('p', { class: 'page-sub' }, `${docs.length.toLocaleString()} 則・新到舊`), list, more);
+}
 async function viewHome() {
   const cat = await catalog();
   if (!cat) return emptyState();
@@ -417,13 +437,10 @@ async function viewHome() {
     const now = new Date(), day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
     const d = cards[(day * 61) % cards.length];   // 一次跳 61 張，相鄰兩天不會是同一批
     sec(`今天的${laneName(d.l)}`, '#/l/' + enc(d.l), '全部', areaColor(h('a', { class: 'hm-card', href: pageHref(d.p) },
-      h('span', { class: 't' }, docTitle(d)), h('span', { class: 'm' }, h('span', { class: 'dot' }), [d.ar, String(d.d || '').slice(0, 10)].filter(Boolean).join('・'))), d));
+      h('span', { class: 't' }, docTitle(d)), h('span', { class: 'm' }, [d.ar, String(d.d || '').slice(0, 10)].filter(Boolean).join('・'))), d));
   }
-  // 新筆記：只列內容（原始筆記、個人、wiki），不列程式、報告和沒填日期的範本
-  const skip = new Set(ui.recent_exclude || []);
-  const fresh = cat.docs.filter((d) => isContent(d) && !skip.has(d.l) && /^\d{4}-/.test(d.d || '') && d.p.endsWith('.md'))
-    .sort((a, b) => String(b.d).localeCompare(String(a.d))).slice(0, 6);
-  if (fresh.length) sec('新筆記', '#/l/' + enc('raw'), '全部', list(fresh.map((d) =>
+  const fresh = freshDocs(cat).slice(0, 4);
+  if (fresh.length) sec('新筆記', '#/new', '全部', list(fresh.map((d) =>
     homeRow(pageHref(d.p), null, docTitle(d), [d.ar, `${Number(d.d.slice(5, 7))}/${Number(d.d.slice(8, 10))}`, d.l === 'raw' ? '' : laneName(d.l)].filter(Boolean).join('・'), d.ar))));
   // 領域地圖：讀 catalog.ui.home_map 指定的頁面裡「### 名稱 → [[頁面]] 說明」的行
   const idx = ui.home_map ? cat.byPath.get(ui.home_map) : null;

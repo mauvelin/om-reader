@@ -274,6 +274,7 @@ async function route() {
     if (restoreView(hash)) return;
     if (typeof docKinds === 'function') await docKinds().catch(() => null);   // 課程頁的種類標示與連回課程（courses.js）
     if (hash.startsWith('#/browse')) await viewBrowse();
+    else if (hash === '#/new') await viewNew();
     else if (hash.startsWith('#/history')) await viewHistory(hash.split('?')[1] || '');
     else if (hash.startsWith('#/courses')) { const cat = await catalog(); if (!cat) await emptyState(); else await viewCourses(cat, 'self/resources'); }
     else if (hash.startsWith('#/p/')) { const [p, qs] = hash.slice(4).split('?'); const u = new URLSearchParams(qs || ''); await viewPage(dec(p), u.get('q') || '', u.get('h') || ''); }
@@ -315,7 +316,7 @@ $('#qform').addEventListener('submit', (e) => {
 let navDepth = 0;
 window.addEventListener('hashchange', () => { navDepth++; route(); });
 function updateChrome(hash, locked) {
-  const deep = /^#\/(p|l|s|c|course|lesson|practice\/item|video|account)\/|^#\/(history|videos|diary|browse|settings)/.test(hash);
+  const deep = /^#\/(p|l|s|c|course|lesson|practice\/item|video|account)\/|^#\/(history|videos|diary|browse|new|settings)/.test(hash);
   $('#back').hidden = locked || !deep || navDepth === 0;
   $('#brand').hidden = !$('#back').hidden;
   // 課程頁、講次頁算「課程」分頁；分類、看過從首頁進，算首頁；同步在頂列右邊

@@ -926,7 +926,7 @@ dialog.ask:has(input) { margin: 18vh auto auto; }   /* 有輸入框：放上面�
 .p-namerow { flex-wrap: nowrap; align-items: center; }
 .p-namerow input { flex: 1; min-width: 0; margin: 0; }
 
-/* 首頁：不用卡片和分隔線，靠間距與粗細分層；顏色只在圖示與色點 */
+/* 首頁：不畫分隔線，靠間距與粗細分層；顏色在圖示和左側色條（和 .list 同一種，一則一段） */
 .home .sec-title { margin-bottom: var(--sp-1); align-items: center; }
 .home > section:first-of-type .sec-title { margin-top: 0; }
 :is(.home, .daily) .sec-title > a { display: inline-flex; align-items: center; justify-content: flex-end; min-width: var(--hit); min-height: var(--hit); margin: -12px 0; padding-left: var(--sp-4); }
@@ -936,16 +936,19 @@ a.tap { display: inline-flex; align-items: center; min-height: var(--hit); }
 .hm-row:active, .hm-card:active { background: var(--chip); }
 .hm-ic { flex: none; width: 22px; height: 1.5em; display: inline-flex; align-items: center; justify-content: center; color: var(--fam-ink, var(--ink-stone)); }
 .hm-ic svg.i { width: 22px; height: 22px; }
-.hm-ic .dot { width: 12px; height: 12px; margin-right: auto; }
+.hm-row.hm-bar { position: relative; padding-left: 16px; }
+.hm-row.hm-bar.has-area::before, .hm-card.has-area::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 6px; background: var(--fam); }
 .hm-tx { flex: 1; min-width: 0; }
 .hm-row .t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: var(--fw-strong); line-height: 1.5; overflow-wrap: anywhere; }
 .hm-row .m { display: block; font-size: var(--fs-label); color: var(--muted); line-height: var(--lh-ui); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hm-links + section .sec-title { margin-top: var(--sp-6) !important; }
 .hm-links { display: flex; gap: 6px; margin-top: var(--sp-4); }
 .hm-links .filter { flex: 1 1 0; min-width: 0; justify-content: center; padding: 4px 2px; text-decoration: none; white-space: nowrap; }
-.hm-card { display: block; margin-top: var(--sp-2); padding: var(--sp-4); color: var(--fg); text-decoration: none; background: var(--card); border: 1px solid var(--line); }
+.hm-card { display: block; margin-top: var(--sp-2); padding: var(--sp-4); color: var(--fg); text-decoration: none; background: var(--card); position: relative; }
+.hm-card.has-area { padding-left: 22px; }
+.hm-card.has-area::before { top: 0; bottom: 0; }
 .hm-card .t { display: block; font-size: 17px; line-height: 1.7; overflow-wrap: anywhere; }
-.hm-card .m { display: flex; align-items: center; gap: 6px; margin-top: var(--sp-2); font-size: var(--fs-label); color: var(--muted); }
+.hm-card .m { display: block; margin-top: var(--sp-2); font-size: var(--fs-label); color: var(--muted); }
 
 /* 圖示分類（daily.js 的 dyIcon）：顏色只上在圖示 */
 .vh { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
