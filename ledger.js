@@ -526,9 +526,11 @@ async function searchDaily(q, fq) {
   const more = (n, t, href, go) => h('li', { class: 'more' }, h('a', { class: 'btn quiet', href, onclick: go }, `${t} ${n.toLocaleString('en-US')}`, svgIcon('chev')));
   // 日記
   const text = (e) => (e.kind === 'daily' ? (typeof e.value === 'string' ? e.value : '') : e.text || '');
-  const notes = dyList((e) => (e.kind === 'jot' || e.kind === 'review' || e.kind === 'daily') && text(e) && fq.hits(text(e).toLowerCase())).map((x) => x.e).sort((a, b) => (a.day < b.day ? 1 : -1));
+  // 匯入的舊紀錄（old）在知識庫的舊日記裡本來就找得到，不重複列
+  const dup = (e) => e.old && CAT && CAT.ui && CAT.ui.journal_lane;
+  const notes = dyList((e) => !dup(e) && (e.kind === 'jot' || e.kind === 'review' || e.kind === 'daily') && text(e) && fq.hits(text(e).toLowerCase())).map((x) => x.e).sort((a, b) => (a.day < b.day ? 1 : -1));
   for (const e of notes.slice(0, 5)) out.push(item('#/today?d=' + e.day, dyDayText(e.day), '日記', '', text(e).length > 90 ? text(e).slice(0, 90) + '…' : text(e)));
-  if (notes.length > 5) out.push(more(notes.length, '全部日記', '#/diary', () => { dyKept.delete('#/diary'); dyKeep('#/diary', { word: '', limit: 40 }).word = q; }));
+  if (notes.length > 5) out.push(more(notes.length, '全部日記', '#/diary', () => dyKept.set('#/diary', Object.assign({ y: 0 }, rcNew(), { word: q, list: true }))));
   // 帳：手機記的和帳本；比對規則和查帳頁同一套
   const hit = lgMatch(q, true), d = await ledger().catch(() => null);
   const line = (r) => `${r.title} ${r.cat} ${lgCat(r)} ${r.pay} ${lgPay(r)}`;

@@ -220,7 +220,7 @@ function dyHead(day, base) {
   return h('div', { class: 'dy-head' },
     h('div', { class: 'dy-date' }, h('h1', null, dyDayText(day)), h('span', { class: 'muted' }, `星期${WEEK[dyDate(day).getDay()]}`), pick),
     h('div', { class: 'dy-step' },
-      h('a', { class: 'icon-btn', href: '#/diary', 'aria-label': '以前的日記' }, svgIcon('clock')),
+      h('a', { class: 'icon-btn', href: '#/diary', 'aria-label': '紀錄', onclick: () => { if (day !== today) rcOpen(day); } }, svgIcon('clock')),
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': '前一天', onclick: () => go(dyShift(day, -1)) }, svgIcon('back')),
       day === today ? null : h('button', { type: 'button', class: 'btn quiet', onclick: () => go(today) }, '今天'),
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': '後一天', disabled: day >= today, onclick: () => go(dyShift(day, 1)) }, svgIcon('chev'))));
@@ -397,37 +397,6 @@ async function viewToday(qs) {
   dyPaint = { root, fn: paint };
   await paint();
   setView(root);
-}
-
-/* ════════ 以前的日記 ════════ */
-async function viewDiary() {
-  await dyLoad();
-  const root = h('div', { class: 'daily' });
-  const keep = dyKeep('#/diary', { word: '', limit: 40 });
-  const q = h('input', { type: 'search', placeholder: '找寫過的字', 'aria-label': '找寫過的字', autocomplete: 'off', enterkeyhint: 'search', value: keep.word });
-  const list = h('div');
-  const paint = async () => {
-    const word = q.value.trim(), fq = findQuery(word);
-    const days = new Map();
-    for (const x of dyList((e) => e.kind === 'jot' || e.kind === 'review')) {
-      const s = x.e.text || '';
-      if (fq.any && !fq.hits(s.toLowerCase())) continue;
-      if (!days.has(x.e.day)) days.set(x.e.day, []);
-      days.get(x.e.day).push(x.e);
-    }
-    const keys = [...days.keys()].sort().reverse();
-    const rows = keys.slice(0, keep.limit).map((d) => h('li', null, h('a', { class: 'item', href: `#/today?d=${d}` },
-      h('span', { class: 't' }, `${dyDayText(d)}　星期${WEEK[dyDate(d).getDay()]}`),
-      days.get(d).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).map((e) => h('span', { class: 'snip' }, e.text)))));
-    list.replaceChildren(keys.length ? h('ul', { class: 'list' }, rows) : h('p', { class: 'muted' }, word ? '沒有找到。' : '還沒有寫過日記。'),
-      keys.length > keep.limit ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => { keep.limit += 40; paint(); } }, '看更早的')) : '');
-  };
-  q.addEventListener('input', () => { keep.word = q.value; keep.limit = 40; paint(); });
-  root.append(h('h1', null, '以前的日記'), h('div', { class: 'field' }, findBox(q)), list);
-  dyPaint = { root, fn: paint };
-  await paint();
-  setView(root);
-  dyBackTo(keep);
 }
 
 /* ════════ 記帳 ════════ */
