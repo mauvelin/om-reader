@@ -227,6 +227,8 @@ function dyHead(day, base) {
 }
 const dySeg = (on) => h('nav', { class: 'dy-seg', 'aria-label': '記帳、查帳、小結' },
   [['money', '記帳'], ['ledger', '查帳'], ['month', '小結']].map(([k, t]) => h('a', { href: '#/' + k, class: 'filter', 'aria-current': k === on ? 'page' : null }, t)));
+// 同一頁換月份、換條件：網址跟著改，返回和重開才會回到現在這個樣子（app.js 照 curHash 記位置）
+function dyUrl(hash) { history.replaceState(history.state, '', hash); curHash = hash; }
 const dyParam = (qs, k) => new URLSearchParams(qs || '').get(k) || '';
 function dyDayOf(qs) { const d = dyParam(qs, 'd'); return DY_DAY.test(d) && dyDay(dyDate(d)) === d && d <= dyShift(dyDay(), 1) ? d : dyDay(); }
 
@@ -547,7 +549,7 @@ async function viewMoney(qs) {
   const box = h('div', { class: 'dy-mbox' });
   const step = (n) => (n > 0 && month >= thisMonth ? null : () => {
     month = mv(n);
-    history.replaceState(history.state, '', '#/money' + (month === thisMonth ? '' : '?m=' + month));
+    dyUrl('#/money' + (month === thisMonth ? '' : '?m=' + month));
     box.classList.add('turned');
     dyRefresh();
   });

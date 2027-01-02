@@ -3,7 +3,7 @@
 'use strict';
 
 let LEDGER;   // undefined＝還沒讀、null＝資料包裡沒有
-const lgNew = () => ({ word: '', year: '', month: '', kind: 'tx', cat: '', pay: '', acc: '', type: '', view: '', group: 'month', sort: 'new' });
+const lgNew = () => ({ word: '', year: '', month: '', from: '', to: '', name: '', kind: 'tx', cat: '', pay: '', acc: '', type: '', view: '', group: 'month', sort: 'new' });
 // once＝從小結或頂端搜尋帶進來的條件，只用那一次：按返回還在，重新進查帳就清掉
 let lgF = lgNew();   // 查詢條件：離開再回來還在，上鎖就清掉
 LOCK_HOOKS.push(() => { LEDGER = undefined; lgF = lgNew(); });
@@ -205,17 +205,17 @@ async function viewLedger() {
   const uniq = (rows, f) => { const m = new Map(); for (const r of rows) { const v = f(r); if (v) m.set(v, (m.get(v) || 0) + 1); } return [...m].sort((x, y) => y[1] - x[1]).map((x) => x[0]); };
   const years = [...new Set([...d.tx, ...d.moves].map((r) => r.day.slice(0, 4)))].sort().reverse();
   const cats = uniq(d.tx, (r) => lgCatId(r.cat)), pays = uniq(d.tx, (r) => r.pay), types = uniq(d.moves, (r) => r.type);
-  const picked = () => lgF.year || lgF.cat || lgF.pay || lgF.acc || lgF.type;
+  const picked = () => lgF.year || lgF.from || lgF.name || lgF.cat || lgF.pay || lgF.acc || lgF.type;
   const fresh = () => { keep.limit = 30; keep.flip = {}; keep.more = {}; };   // 換了條件：展開與「看更早的」重新算
   const view = () => lgViews().find((v) => v.id === lgF.view);
   const turn = (f) => { lgF = Object.assign(lgNew(), f); search.value = lgF.word; fresh(); drawTools(); paint(); };
-  const set = (k, v) => { lgF[k] = v; if (k === 'word') lgF.strict = false; if (k === 'year' && !v) lgF.month = ''; fresh(); if (k !== 'word') drawTools(); paint(); };
+  const set = (k, v) => { lgF[k] = v; if (k === 'word') lgF.strict = false; if (k === 'year') lgF.from = ''; if (k === 'year' && !v) lgF.month = ''; fresh(); if (k !== 'word') drawTools(); paint(); };
   const search = lgSearch('店名、項目、金額或日期', lgF.word, (v) => set('word', v));
   // 現在限定了什麼，用文字寫在搜尋框下面，一個一個都能拿掉
   const conds = h('div', { class: 'lg-conds', role: 'group', 'aria-label': '現在的條件' });
   const drawConds = () => {
     const f = lgF, acc = f.acc && d.accounts.find((a) => a.id === f.acc);
-    const list = [[f.year, 'year', `${f.year} 年${f.month ? ` ${Number(f.month)} 月` : ''}`], [f.cat, 'cat', lgCat(f)], [f.pay, 'pay', lgPay(f)], [f.acc, 'acc', acc ? acc.name : ''], [f.type, 'type', f.type]].filter((x) => x[0]);
+    const list = [[f.year, 'year', `${f.year} 年${f.month ? ` ${Number(f.month)} 月` : ''}`], [f.from, 'from', f.from && msName(f.from.slice(8) === '01' && msEnd('quarter', f.from) === f.to ? 'quarter' : 'week', f.from)], [f.name, 'name', f.name && lgNameText(d.tx, f.name)], [f.cat, 'cat', lgCat(f)], [f.pay, 'pay', lgPay(f)], [f.acc, 'acc', acc ? acc.name : ''], [f.type, 'type', f.type]].filter((x) => x[0]);
     conds.hidden = !list.length;
     conds.replaceChildren(...list.map(([, k, t]) => h('button', { type: 'button', class: 'filter', 'aria-label': `拿掉「${t}」`, onclick: () => set(k, '') }, t, svgIcon('close'))));
   };
@@ -295,7 +295,7 @@ async function viewLedger() {
     if (!name) return;
     const { label, id, rec, set, ...rule } = v || {};
     try {
-      const e = await dySave({ id: dyNewId('view'), kind: 'view', day: dyDay(), title: name, text: JSON.stringify({ ...rule, kind: f.kind, group: f.group, sort: f.sort, set: { word: f.word, year: f.year, month: f.month, cat: f.cat, pay: f.pay, acc: f.acc, type: f.type } }) });
+      const e = await dySave({ id: dyNewId('view'), kind: 'view', day: dyDay(), title: name, text: JSON.stringify({ ...rule, kind: f.kind, group: f.group, sort: f.sort, set: { word: f.word, year: f.year, month: f.month, from: f.from, to: f.to, name: f.name, cat: f.cat, pay: f.pay, acc: f.acc, type: f.type } }) });
       lgF.view = e.id;
     } catch (e) { dyToast(e.message || String(e)); return; }
     drawTools(); paint();
@@ -303,11 +303,12 @@ async function viewLedger() {
   };
   const paint = async () => {
     const f = lgF, hit = lgMatch(f.word, f.strict), v = view(), inView = lgViewHit(v), when = f.year + (f.year && f.month ? '-' + f.month : '');
-    const tx = v && v.kind !== 'tx' ? [] : d.tx.filter((r) => inView(r) && r.day.startsWith(when) && (!f.cat || lgCatId(r.cat) === f.cat) && (!f.pay || r.pay === f.pay) && hit(r, `${r.title} ${r.cat} ${lgCat(r)} ${r.pay} ${lgPay(r)}`));
-    const mv = v && v.kind !== 'mv' ? [] : d.moves.filter((r) => inView(r) && r.day.startsWith(when) && (!f.acc || r.acc.id === f.acc) && (!f.type || r.type === f.type) && hit(r, `${r.title} ${r.type} ${r.acc.name}`));
+    const inTime = (r) => r.day.startsWith(when) && (!f.from || (r.day >= f.from && r.day <= f.to)), named = (r) => !f.name || lgName(r) === f.name;
+    const tx = v && v.kind !== 'tx' ? [] : d.tx.filter((r) => inView(r) && inTime(r) && named(r) && (!f.cat || lgCatId(r.cat) === f.cat) && (!f.pay || lgPayId(r.pay) === lgPayId(f.pay)) && hit(r, `${r.title} ${r.cat} ${lgCat(r)} ${r.pay} ${lgPay(r)}`));
+    const mv = v && v.kind !== 'mv' ? [] : d.moves.filter((r) => inView(r) && inTime(r) && (!f.acc || r.acc.id === f.acc) && (!f.type || r.type === f.type) && hit(r, `${r.title} ${r.type} ${r.acc.name}`));
     const [rows, other] = f.kind === 'tx' ? [tx, mv] : [mv, tx];
     // 手機記了、帳本還沒有的：這裡只列帳本，所以說一聲還有幾筆，點了到記帳那個月
-    const phone = (f.word.trim() || picked()) && f.kind === 'tx' && !v ? lgSpend(d).rows.filter((r) => !r.book && r.day.startsWith(when) && (!f.cat || lgCatId(r.cat) === f.cat) && (!f.pay || lgPayId(r.pay) === lgPayId(f.pay)) && hit(r, `${r.title || ''} ${r.cat} ${lgCat(r)} ${r.pay} ${lgPay(r)}`)) : [];
+    const phone = (f.word.trim() || picked()) && f.kind === 'tx' && !v ? lgSpend(d).rows.filter((r) => !r.book && inTime(r) && named(r) && (!f.cat || lgCatId(r.cat) === f.cat) && (!f.pay || lgPayId(r.pay) === lgPayId(f.pay)) && hit(r, `${r.title || ''} ${r.cat} ${lgCat(r)} ${r.pay} ${lgPay(r)}`)) : [];
     const pm = phone.map((r) => r.day.slice(0, 7)).sort().pop();
     const active = !!(f.word.trim() || picked() || v);
     clear.hidden = !active;
@@ -315,7 +316,7 @@ async function viewLedger() {
     const one = f.kind === 'tx' || f.acc || f.type || (v && v.types);
     const total = active && rows.length && one ? (f.kind === 'tx' ? [h('span', null, 'NT$ ', lgTotal(rows, 'tx'))] : lgTotal(rows, 'mv')) : [];
     const chips = h('div', { class: 'dy-chips', role: 'group', 'aria-label': '種類' }, [['tx', '消費', tx], ['mv', '進出', mv]].map(([k, t, x]) =>
-      h('button', { type: 'button', class: 'filter', 'aria-pressed': String(f.kind === k), onclick: () => (k === f.kind ? null : turn({ word: f.word, year: f.year, month: f.month, kind: k, once: f.once, strict: f.strict })) }, active && !(v && v.kind !== k) ? `${t} ${x.length.toLocaleString('en-US')}` : t)));
+      h('button', { type: 'button', class: 'filter', 'aria-pressed': String(f.kind === k), onclick: () => (k === f.kind ? null : turn({ word: f.word, year: f.year, month: f.month, from: f.from, to: f.to, kind: k, once: f.once, strict: f.strict })) }, active && !(v && v.kind !== k) ? `${t} ${x.length.toLocaleString('en-US')}` : t)));
     const mine = !!(v && v.rec);
     const changed = f.word.trim() || picked() || f.group !== (v ? lgGroupOf(v) : 'month') || f.sort !== (v ? lgSortOf(v) : 'new');
     const mark = mine || changed ? h('button', { type: 'button', class: 'icon-btn lg-save' + (mine ? ' on' : ''), 'aria-label': mine ? '拿掉這個常用視圖' : '存成常用視圖', onclick: saveView }, svgIcon('bookmark')) : null;
@@ -326,7 +327,7 @@ async function viewLedger() {
     })) : '';
     body.replaceChildren(...[...(active ? [] : accounts()), h('div', { class: 'lg-sum' }, chips, mark, h('span', { class: 'lg-total' }, total)), by,
       ...(rows.length ? list(rows, one)
-        : other.length ? [h('p', { class: 'lg-else' }, h('button', { type: 'button', class: 'btn', onclick: () => turn({ word: f.word, year: f.year, month: f.month, kind: f.kind === 'tx' ? 'mv' : 'tx', once: f.once, strict: f.strict }) }, `${f.kind === 'tx' ? '進出' : '消費'}有 ${other.length.toLocaleString('en-US')} 筆`, svgIcon('chev')))]
+        : other.length ? [h('p', { class: 'lg-else' }, h('button', { type: 'button', class: 'btn', onclick: () => turn({ word: f.word, year: f.year, month: f.month, from: f.from, to: f.to, kind: f.kind === 'tx' ? 'mv' : 'tx', once: f.once, strict: f.strict }) }, `${f.kind === 'tx' ? '進出' : '消費'}有 ${other.length.toLocaleString('en-US')} 筆`, svgIcon('chev')))]
           : [h('p', { class: 'muted' }, '沒有找到。')]),
       phone.length ? h('p', { class: 'lg-phone' }, h('a', { href: '#/money' + (pm === dyDay().slice(0, 7) ? '' : '?m=' + pm) }, `另有 ${phone.length} 筆只在手機`, svgIcon('chev'))) : null].filter(Boolean));
   };
@@ -338,7 +339,7 @@ async function viewLedger() {
   dyBackTo(keep);
 }
 
-/* ════════ 月小結：這個月花了多少、和上個月比、各分類多了還是少了 ════════ */
+/* ════════ 小結：這段時間花了多少、和之前比、花在哪裡 ════════ */
 // 帳本加上手機記的。同一天、同金額，而且付款相同或名稱相近，才當同一筆；帳本的一筆只抵手機的一筆。
 // 只有日期和金額相同的照算兩筆，放進 maybe 讓人自己看
 function lgSpend(d) {
@@ -356,63 +357,162 @@ function lgSpend(d) {
   return { rows: [...book, ...only], maybe };
 }
 const lgMonthShift = (m, n) => { const [y, x] = m.split('-').map(Number), t = new Date(y, x - 1 + n, 1); return `${t.getFullYear()}-${dyPad(t.getMonth() + 1)}`; };
-// 這個月還沒過完：上個月也只算到同一天，才能比
-function lgMonthSum(rows, month, today) {
-  const now = month === today.slice(0, 7), prev = lgMonthShift(month, -1), cut = now ? today.slice(8) : '31';
-  const cats = new Map();
-  let a = 0, b = 0, mine = 0;
+// 名稱的第一段當成店名或項目（「某店 午餐」「某店-晚餐」算同一家），不分大小寫
+const lgHead = (r) => { const t = (r.title || '').trim(), x = t.split(/[\s\-－–—(（/／,，:：・|｜]+/)[0]; return x.length > 1 ? x : t; };
+const lgName = (r) => lgHead(r).toLowerCase();
+const lgNameText = (rows, k) => { const r = rows.find((x) => lgName(x) === k); return r ? lgHead(r) : k; };
+/* 時間單位：一段時間用它的第一天代表；一週從星期一開始 */
+const MS_UNITS = [['week', '週', '本週'], ['month', '月', '本月'], ['quarter', '季', '本季'], ['year', '年', '今年']];
+const MS_DIMS = [['cat', '分類'], ['pay', '付款'], ['name', '名稱']];
+const MS_KEY = { cat: (r) => lgCatId(r.cat) || '', pay: (r) => lgPayId(r.pay), name: lgName };
+const MS_STEP = { month: 1, quarter: 3, year: 12 };
+function msStart(u, day) {
+  if (u === 'week') return dyShift(day, -((dyDate(day).getDay() + 6) % 7));
+  const m = Number(day.slice(5, 7)), n = MS_STEP[u];
+  return `${day.slice(0, 4)}-${dyPad(m - ((m - 1) % n))}-01`;
+}
+const msShift = (u, start, n) => (u === 'week' ? dyShift(start, 7 * n) : lgMonthShift(start.slice(0, 7), n * MS_STEP[u]) + '-01');
+const msEnd = (u, start) => dyShift(msShift(u, start, 1), -1);
+function msName(u, start) {
+  const y = start.slice(0, 4) === dyDay().slice(0, 4) ? '' : start.slice(0, 4) + ' 年 ', m = Number(start.slice(5, 7));
+  return u === 'week' ? `${lgDay(start)}–${lgDay(msEnd(u, start)).replace(/^\d{4}\//, '')}` : u === 'month' ? `${y}${m} 月` : u === 'quarter' ? `${y}第 ${(m + 2) / 3} 季` : `${start.slice(0, 4)} 年`;
+}
+// 一段和另一段比：還沒過完就兩邊都只算到同樣長。last＝帳本記到哪一天，後面還沒補齊；
+// 週和月缺幾天差很多，先不比；季和年就兩邊都只算到那一天
+function msSum(rows, { u, start, today, last, dim }, base) {
+  const end = msEnd(u, start), full = end < today ? end : today, short = !!last && last < full, even = !short || (MS_STEP[u] >= 3 && last >= start), to = short && even ? last : full;
+  const from = base === 'year' ? (u === 'week' ? dyShift(start, -364) : msShift('year', start, -1)) : msShift(u, start, -1);
+  const months = (x) => Number(x.slice(0, 4)) * 12 + Number(x.slice(5, 7));
+  const upto = to === end ? dyShift(base === 'year' && u !== 'week' ? msShift('year', msShift(u, start, 1), -1) : msShift(u, from, 1), -1)
+    : u === 'week' ? dyShift(from, Math.round((dyDate(to) - dyDate(start)) / 864e5)) : `${lgMonthShift(from.slice(0, 7), months(to) - months(start))}-${to.slice(8)}`;
+  const key = MS_KEY[dim], by = new Map(), all = { a: 0, cut: 0, b: 0, mine: 0, nb: 0 };
   for (const r of rows) {
-    const m = r.day.slice(0, 7), i = m === month ? 0 : m === prev ? 1 : -1;
-    if (i < 0 || r.day.slice(8) > cut) continue;
-    const c = lgCatId(r.cat) || '', x = cats.get(c) || [0, 0, 0, 0];
-    x[i] += r.amount;
-    if (!i) { a += r.amount; x[3]++; if (r.book) x[2]++; else mine++; } else b += r.amount;
-    cats.set(c, x);
+    const now = r.day >= start && r.day <= full, was = r.day >= from && r.day <= upto;
+    if (!now && !was) continue;
+    const k = key(r);
+    let x = by.get(k);
+    if (!x) by.set(k, x = { k, a: 0, cut: 0, b: 0, n: 0, rows: [] });
+    if (now) { x.a += r.amount; all.a += r.amount; x.n++; x.rows.push(r); if (!r.book) all.mine++; if (r.day <= to) { x.cut += r.amount; all.cut += r.amount; } }
+    if (was) { x.b += r.amount; all.b += r.amount; all.nb++; }
   }
-  return { now, prev, a: lgRound(a), b: lgRound(b), mine, cats: [...cats].map(([c, [x, y, n, all]]) => ({ c, a: lgRound(x), b: lgRound(y), book: n, n: all })).sort((x, y) => y.a - x.a || y.b - x.b) };
+  const done = (x) => Object.assign(x, { a: lgRound(x.a), b: lgRound(x.b), diff: lgRound(x.cut - x.b) });
+  return Object.assign(done(all), { start, end, full, from, to, short, even, part: to !== end, list: [...by.values()].map(done).sort((x, y) => y.a - x.a || y.b - x.b) });
 }
 async function viewMonth(qs) {
   await dyLoad();
-  const d = await ledger(), today = dyDay(), nowM = today.slice(0, 7), ask = dyParam(qs, 'm');
-  let month = /^\d{4}-(0[1-9]|1[0-2])$/.test(ask) && ask <= nowM ? ask : nowM;
-  const root = h('div', { class: 'daily' }), box = h('div', { class: 'dy-mbox' });
-  const step = (n) => (n > 0 && month >= nowM ? null : () => { month = lgMonthShift(month, n); history.replaceState(history.state, '', '#/month' + (month === nowM ? '' : '?m=' + month)); paint(); });
+  const d = await ledger(), today = dyDay(), ask = (k) => dyParam(qs, k), one = (list, v) => (list.some(([k]) => k === v) ? v : '');
+  const day = /^\d{4}-(0[1-9]|1[0-2])$/.test(ask('m')) ? ask('m') + '-01' : DY_DAY.test(ask('p')) && dyDay(dyDate(ask('p'))) === ask('p') ? ask('p') : today;
+  const st = { u: one(MS_UNITS, ask('u')) || 'month', cat: ask('cat'), pay: ask('pay'), name: ask('name'), by: '', base: ask('base') === 'year' ? 'year' : 'prev', sort: ask('sort') === 'diff' ? 'diff' : '', all: ask('all') === '1' };
+  const free = () => MS_DIMS.filter(([k]) => !st[k]);   // 已經選定的那一項不用再分
+  st.by = one(free(), ask('by')) || (free()[0] || ['cat'])[0];
+  st.start = msStart(st.u, day > today ? today : day);
+  let anchor = st.start === msStart(st.u, today) ? today : msEnd(st.u, st.start);   // 換單位時停在同一段時間
+  const url = (x) => {
+    const q = new URLSearchParams(), now = x.start === msStart(x.u, today);
+    if (x.u !== 'month') q.set('u', x.u);
+    if (!now) q.set(x.u === 'month' ? 'm' : 'p', x.u === 'month' ? x.start.slice(0, 7) : x.start);
+    for (const k of ['cat', 'pay', 'name']) if (x[k]) q.set(k, x[k]);
+    if (x.by !== (MS_DIMS.find(([k]) => !x[k]) || ['cat'])[0]) q.set('by', x.by);
+    if (x.base === 'year') q.set('base', 'year');
+    if (x.sort) q.set('sort', x.sort);
+    if (x.all) q.set('all', '1');
+    return '#/month' + (q.size ? '?' + q : '');
+  };
+  // 換單位、期間、看法都在同一頁；點進某一項才算下一頁，按返回就回上一層
+  const turn = (f) => { Object.assign(st, { all: false }, f); dyUrl(url(st)); return paint(); };
+  const step = (n) => (n > 0 && msShift(st.u, st.start, 1) > today ? null : () => { st.start = msShift(st.u, st.start, n); anchor = st.start === msStart(st.u, today) ? today : msEnd(st.u, st.start); turn({}); });
+  const go = (start) => { st.start = start; anchor = start === msStart(st.u, today) ? today : msEnd(st.u, start); turn({}); };
+  const root = h('div', { class: 'daily' }), top = h('div', { class: 'dy-mbox' }), trend = h('div', { class: 'ms-trend' }), box = h('div', { class: 'dy-mbox' });
+  dySwipe(top, step);
   dySwipe(box, step);
   const diff = (n) => (n ? lgSigned(n) : '一樣');
-  const open = (x) => {   // 點一個分類：到查帳看那個月的那一類；只有手機記的就到記帳那個月
-    if (!x.book) { location.hash = '#/money' + (month === nowM ? '' : '?m=' + month); return; }
-    lgF = Object.assign(lgNew(), { year: month.slice(0, 4), month: month.slice(5), cat: x.c, once: 'new' });
+  const chip = (t, on, f, cls) => h('button', { type: 'button', class: 'filter' + (cls ? ' ' + cls : ''), 'aria-pressed': String(on), onclick: f }, t);
+  const nameOf = (k, x, rows) => (k === 'cat' ? lgCat({ cat: x }) || '沒有分類' : k === 'pay' ? lgPay({ pay: x }) || '沒有付款方式' : x ? lgNameText(rows, x) : '沒有名稱');
+  const book = (s, rows) => {   // 到查帳看同一段時間、同一組條件；只有手機記的就到記帳那個月
+    const last = rows.map((r) => r.day.slice(0, 7)).sort().pop();
+    if (!rows.some((r) => r.book)) { location.hash = '#/money' + (last === today.slice(0, 7) ? '' : '?m=' + last); return; }
+    const f = { cat: st.cat, pay: st.pay, name: st.name, once: 'new', sort: 'big', group: 'none' };
+    if (st.u === 'month' || st.u === 'year') Object.assign(f, { year: st.start.slice(0, 4), month: st.u === 'month' ? st.start.slice(5, 7) : '' });
+    else Object.assign(f, { from: st.start, to: s.end });
+    lgF = Object.assign(lgNew(), f);
     dyKept.delete('#/ledger');
     location.hash = '#/ledger';
   };
+  // 每一段時間花多少，一條一條可以點。太大的一筆會把其他壓扁：超過中位數三倍的畫滿並標出來
+  const drawTrend = (rows, color) => {
+    const first = rows.length ? rows.reduce((m, r) => (r.day < m ? r.day : m), today) : today, nowS = msStart(st.u, today), sums = new Map(), list = [];
+    for (const r of rows) if (r.day <= today) { const k = msStart(st.u, r.day); sums.set(k, (sums.get(k) || 0) + r.amount); }
+    const most = { week: 53, month: 36, quarter: 28, year: 50 }[st.u], from = msStart(st.u, first);
+    for (let k = nowS; (k >= from && list.length < most) || k >= st.start || list.length < 2; k = msShift(st.u, k, -1)) list.unshift([k, lgRound(sums.get(k) || 0)]);
+    const some = list.map((x) => x[1]).filter((n) => n > 0).sort((a, b) => a - b), cap = Math.max(1, Math.min(some[some.length - 1] || 1, (some[some.length >> 1] || 1) * 3));
+    const ready = (k) => { const e = msEnd(st.u, k); return e < today && (!d || e <= d.last); };
+    // 平常花多少：取中間那個數。用平均的話，一年一次的大筆會把它拉高
+    const done = list.filter(([k]) => ready(k) && k > from).slice(-12).map((x) => x[1]).sort((a, b) => a - b), half = done.length >> 1, usual = done.length > 2 ? Math.round(done.length % 2 ? done[half] : (done[half - 1] + done[half]) / 2) : 0;
+    const label = (k) => { const m = Number(k.slice(5, 7)), y = k.slice(0, 4); return st.u === 'week' ? `${m}/${Number(k.slice(8))}` : st.u === 'month' ? (m === 1 ? [y, h('br'), '1 月'] : `${m} 月`) : st.u === 'quarter' ? (m === 1 ? [y, h('br'), '1 季'] : `${(m + 2) / 3} 季`) : y; };
+    const ul = h('ul', null, list.map(([k, n]) => {
+      const i = h('i', { class: (n > cap ? 'over ' : '') + (ready(k) ? '' : 'part') });
+      i.style.setProperty('height', Math.min(100, Math.max(0, n / cap * 100)) + '%');
+      if (k === st.start && color) i.style.setProperty('background', `var(--ink-${color})`);
+      return h('li', null, h('button', { type: 'button', 'aria-current': k === st.start ? 'true' : null, 'aria-label': `${msName(st.u, k)}，${lgNum(n)}`, onclick: () => go(k) }, h('span', { class: 'ms-col', 'aria-hidden': 'true' }, i), h('span', { class: 'm', 'aria-hidden': 'true' }, label(k))));
+    }));
+    const was = trend.firstChild, x = was ? was.scrollLeft : null;
+    trend.replaceChildren(ul, usual > 0 ? h('p', { class: 'muted ms-avg' }, `平常一${{ week: '週', month: '個月', quarter: '季', year: '年' }[st.u]}約 ${lgNum(usual)}`) : '');
+    // 選中的那條要看得到；本來就看得到就不捲
+    const show = () => { const c = $('[aria-current]', ul), b = c.parentNode, l = b.offsetLeft - ul.offsetLeft, w = ul.clientWidth; ul.scrollLeft = x != null && trend.dataset.u === st.u ? x : ul.scrollWidth; if (l < ul.scrollLeft || l + b.offsetWidth > ul.scrollLeft + w) ul.scrollLeft = l - (w - b.offsetWidth) / 2; trend.dataset.u = st.u; };
+    if (ul.isConnected) show(); else requestAnimationFrame(show);
+  };
   const paint = async () => {
-    const all = lgSpend(d), s = lgMonthSum(all.rows, month, today);
-    const even = !d || d.last >= (s.now ? today : month + '-' + dyPad(new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0).getDate()));   // 帳本補齊到要比的那一天了
-    if (!even) s.cats = s.cats.filter((x) => x.n);
-    const most = Math.max(0, ...s.cats.map((x) => x.a)), top = most || Math.max(1, ...s.cats.map((x) => x.b));   // 比例尺用這個月最大的：上個月一筆大額不會把整排壓扁
-    const bar = (n, color, cls) => { const i = h('i', { class: cls + (n > top ? ' over' : '') }); i.style.setProperty('width', Math.min(100, Math.max(0, n / top * 100)) + '%'); if (color) i.style.setProperty('background', `var(--ink-${color})`); return i; };
+    const all = lgSpend(d), rows = all.rows.filter((r) => (!st.cat || lgCatId(r.cat) === st.cat) && (!st.pay || lgPayId(r.pay) === st.pay) && (!st.name || lgName(r) === st.name));
+    // 只剩一種就不用再分；點掉條件時全部都列
+    const end = msEnd(st.u, st.start), inIt = rows.filter((r) => r.day >= st.start && r.day <= end && r.day <= today), dims = free().filter(([k]) => free().length === 3 || new Set(inIt.map(MS_KEY[k])).size > 1);
+    const by = one(dims, st.by) || (dims[0] || [st.by])[0], opt = { u: st.u, start: st.start, today, last: d ? d.last : '', dim: by };
+    const prev = msSum(rows, opt, 'prev'), ago = st.u === 'year' ? null : msSum(rows, opt, 'year'), first = all.rows.reduce((m, r) => (r.day < m ? r.day : m), today);
+    const agoOk = ago && ago.even && first <= ago.from.slice(0, 7) + '-31', s = st.base === 'year' && agoOk ? ago : prev, even = s.even && first <= dyShift(s.start, -1);
+    const color = st.cat && /^[a-z]+$/.test((dyOpt('categories', st.cat) || {}).color || '') ? dyOpt('categories', st.cat).color : '';
+    let list = even && (by !== 'name' || st.sort) ? s.list : s.list.filter((x) => x.n);   // 名稱多半只出現一次，這一段沒有的不列；看變動時才列
+    if (st.sort && even) list = list.slice().sort((x, y) => Math.abs(y.diff) - Math.abs(x.diff));
+    const most = Math.max(0, ...list.map((x) => x.a)), scale = most || Math.max(1, ...list.map((x) => x.b));   // 比例尺用這一段最大的：之前一筆大額不會把整排壓扁
+    const bar = (n, c, cls) => { const i = h('i', { class: cls + (n > scale ? ' over' : '') }); i.style.setProperty('width', Math.min(100, Math.max(0, n / scale * 100)) + '%'); if (c) i.style.setProperty('background', `var(--ink-${c})`); return i; };
+    const icons = by !== 'pay' || list.some((x) => dyIcon(dyOpt('payments', x.k)));
     const row = (x) => {
-      const o = dyOpt('categories', x.c), color = o && /^[a-z]+$/.test(o.color || '') ? o.color : '';
-      return h('li', null, h('button', { type: 'button', class: 'ms-row', disabled: !x.n, onclick: () => open(x) }, dyIcon(o) || h('span', { class: 'dy-ico' }),
-        h('span', { class: 'ms-body' }, h('span', { class: 'ms-line' }, h('span', { class: 't' }, lgCat({ cat: x.c }) || '沒有分類', x.a < 0 ? h('span', { class: 'ms-back' }, '淨退款') : null), h('span', { class: 'n' }, lgNum(x.a))),
-          h('span', { class: 'ms-line' }, h('span', { class: 'ms-bars', 'aria-hidden': 'true' }, bar(x.a, color, 'now'), even ? bar(x.b, '', 'was') : null), even ? h('span', { class: 'm' }, diff(lgRound(x.a - x.b))) : null))));
+      const o = by === 'name' ? dyOpt('categories', (x.rows[0] || {}).cat) : dyOpt(by === 'cat' ? 'categories' : 'payments', x.k), c = o && /^[a-z]+$/.test(o.color || '') ? o.color : '', t = nameOf(by, x.k, x.rows.length ? x.rows : rows);
+      return h('li', null, h('button', { type: 'button', class: 'ms-row', disabled: !x.n || !x.k, onclick: () => { location.hash = url({ ...st, [by]: x.k, by: by === 'cat' && !st.name ? 'name' : (MS_DIMS.find(([k]) => k !== by && !st[k]) || ['cat'])[0], all: false, sort: '' }); } }, icons ? dyIcon(o) || h('span', { class: 'dy-ico' }) : null,
+        h('span', { class: 'ms-body' }, h('span', { class: 'ms-line' }, h('span', { class: 't' }, t, x.a < 0 ? h('span', { class: 'ms-back' }, '淨退款') : null), h('span', { class: 'n' }, lgNum(x.a))),
+          h('span', { class: 'ms-line' }, h('span', { class: 'ms-bars', 'aria-hidden': 'true' }, bar(x.a, c, 'now'), even ? bar(x.b, '', 'was') : null), even ? h('span', { class: 'm' }, diff(x.diff)) : null))));
     };
-    const pm = `${Number(s.prev.slice(5))} 月`;
-    const dup = all.maybe.filter(([e]) => e.day.startsWith(month)), side = (t, r) => h('p', null, h('span', { class: 'm' }, t), `${r.title || lgCat(r) || '沒有名稱'}`, h('span', { class: 'm' }, [lgCat(r), lgPay(r)].filter(Boolean).join('・')));
-    const was = $('.ms-maybe', box), wasOpen = !!(was && was.open && was.dataset.m === month);
-    box.replaceChildren(h('div', { class: 'dy-month' },
-        h('button', { type: 'button', class: 'icon-btn', 'aria-label': '前一個月', onclick: () => step(-1)() }, svgIcon('back')),
-        h('h2', null, `${month.slice(0, 4) === nowM.slice(0, 4) ? '' : month.slice(0, 4) + ' 年 '}${Number(month.slice(5))} 月`),
-        h('button', { type: 'button', class: 'icon-btn', 'aria-label': '後一個月', disabled: month >= nowM, onclick: () => step(1)() }, svgIcon('chev'))),
-      s.cats.length ? h('div', { class: 'ms-sum' }, h('p', { class: 'lg-bal' }, h('span', { class: 'lg-cur' }, 'NT$'), lgNum(s.a)), h('p', { class: 'muted' }, even ? `比 ${pm}${s.now ? '同期' : ''} ${diff(lgRound(s.a - s.b))}` : '帳本還沒補齊，先不比較')) : h('p', { class: 'muted' }, '這個月還沒有帳。'),
-      s.cats.length ? h('ul', { class: 'ms-list' }, s.cats.map(row)) : '',
+    // 和誰比：兩種都寫出來，點一個，下面各列就照那個比
+    const against = (v, k) => `比${k === 'year' ? '前一年' : st.u === 'week' ? '前一週' : st.u === 'month' ? ` ${Number(v.from.slice(5, 7))} 月` : st.u === 'quarter' ? `第 ${(Number(v.from.slice(5, 7)) + 2) / 3} 季` : ` ${v.from.slice(0, 4)} 年`}${v.part && !v.short ? '同期' : ''} ${diff(v.diff)}`;
+    const compare = !s.even ? h('p', { class: 'muted' }, '帳本還沒補齊，先不比較') : !even ? '' : agoOk && ago.nb ? h('div', { class: 'ms-base', role: 'group', 'aria-label': '和哪一段比' }, chip(against(prev, 'prev'), s === prev, () => turn({ base: 'prev' })), chip(against(ago, 'year'), s === ago, () => turn({ base: 'year' }))) : h('p', { class: 'muted' }, against(prev, 'prev'));
+    const conds = MS_DIMS.filter(([k]) => st[k]), here = s.list.flatMap((x) => x.rows), big = here.slice().sort((x, y) => y.amount - x.amount).slice(0, 5);
+    const unit = MS_UNITS.find(([k]) => k === st.u), next = step(1);
+    top.replaceChildren(h('div', { class: 'ms-units', role: 'group', 'aria-label': '時間單位' }, MS_UNITS.map(([k, t]) => chip(t, k === st.u, () => { if (k !== st.u) turn({ u: k, start: msStart(k, anchor) }); })),
+        st.start === msStart(st.u, today) ? null : h('button', { type: 'button', class: 'btn quiet ms-now', onclick: () => go(msStart(st.u, today)) }, unit[2])),
+      h('div', { class: 'dy-month ms-when' },
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': `前一${st.u === 'month' ? '個月' : unit[1]}`, onclick: () => step(-1)() }, svgIcon('back')),
+        h('h2', null, msName(st.u, st.start)),
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': `後一${st.u === 'month' ? '個月' : unit[1]}`, disabled: !next, onclick: () => step(1)() }, svgIcon('chev'))),
+      conds.length ? h('div', { class: 'lg-conds', role: 'group', 'aria-label': '現在的條件' }, conds.map(([k]) => { const t = nameOf(k, st[k], rows); return h('button', { type: 'button', class: 'filter', 'aria-label': `拿掉「${t}」`, onclick: () => turn({ [k]: '', by: k }) }, t, svgIcon('close')); })) : '',
+      list.length ? h('div', { class: 'ms-sum' }, h('p', { class: 'lg-bal' }, h('span', { class: 'lg-cur' }, 'NT$'), lgNum(s.a)), compare, even && s.short ? h('p', { class: 'muted' }, `兩邊都只比到 ${Number(s.to.slice(5, 7))}/${Number(s.to.slice(8))}`) : '') : h('p', { class: 'muted ms-none' }, { week: '這一週', month: '這個月', quarter: '這一季', year: '這一年' }[st.u] + '還沒有帳。'));
+    drawTrend(rows, color);
+    const months = [...new Set(all.maybe.map(([e]) => e).filter((e) => e.day >= s.start && e.day <= s.full).map((e) => e.day.slice(0, 7)))].sort();
+    const dup = all.maybe.filter(([e]) => e.day >= s.start && e.day <= s.full && rows.includes(e)), side = (t, r) => h('p', null, h('span', { class: 'm' }, t), `${r.title || lgCat(r) || '沒有名稱'}`, h('span', { class: 'm' }, [lgCat(r), lgPay(r)].filter(Boolean).join('・')));
+    const was = $('.ms-maybe', box), wasOpen = !!(was && was.open && was.dataset.m === st.u + st.start);
+    const limit = st.all ? Infinity : 12;
+    const entry = (r) => lgTap(h('li', { class: 'lg-row' }, h('span', { class: 'dy-when' }, `${Number(r.day.slice(5, 7))}/${Number(r.day.slice(8))}`), dyIcon(dyOpt('categories', r.cat), true) || h('span', { class: 'dy-ico' }),
+      h('span', { class: 'dy-what' }, h('span', { class: 't' }, r.title || lgCat(r) || '沒有名稱'), h('span', { class: 'm' }, [lgPay(r), r.book ? '' : '手機'].filter(Boolean).join('・'))), h('span', { class: 'dy-num' }, lgNum(r.amount))), r);
+    box.replaceChildren(list.length && dims.length ? h('div', { class: 'ms-by' }, h('div', { class: 'dy-chips', role: 'group', 'aria-label': '依什麼分' }, dims.map(([k, t]) => chip(t, k === by, () => turn({ by: k })))),
+        even && list.length > 1 ? h('button', { type: 'button', class: 'icon-btn ms-sort' + (st.sort ? ' on' : ''), 'aria-pressed': String(!!st.sort), 'aria-label': '變動最大的排前面', onclick: () => turn({ sort: st.sort ? '' : 'diff', all: st.all }) }, svgIcon('sort')) : null) : '',
+      list.length && dims.length ? h('ul', { class: 'ms-list' }, list.slice(0, limit).map(row)) : '',
+      dims.length && list.length > limit ? h('button', { type: 'button', class: 'btn quiet ms-more', onclick: () => turn({ all: true }) }, '看更多', svgIcon('down')) : '',
+      here.length ? h('section', { class: 'ms-top' }, h('div', { class: 'sec-title' }, h('span', null, here.length > 5 ? '最大的 5 筆' : '每一筆')), h('ul', { class: 'dy-ledger' }, big.map(entry)),
+        h('button', { type: 'button', class: 'btn ms-all', onclick: () => book(s, here) }, `全部 ${here.filter((r) => r.book).length || here.length} 筆`, svgIcon('chev'))) : '',
       s.mine ? h('p', { class: 'muted lg-asof' }, `其中 ${s.mine} 筆只有在手機記，帳本裡還沒有`) : '',
-      dup.length ? h('details', { class: 'set-more ms-maybe', open: wasOpen, 'data-m': month }, h('summary', null, `有 ${dup.length} 筆可能重複`, svgIcon('down')),
+      dup.length ? h('details', { class: 'set-more ms-maybe', open: wasOpen, 'data-m': st.u + st.start }, h('summary', null, `有 ${dup.length} 筆可能重複`, svgIcon('down')),
         h('p', { class: 'muted' }, '日期和金額一樣，付款和名稱不同，所以算成兩筆。其實是同一筆的話，到記帳把手機那筆刪掉。'),
         h('ul', null, dup.map(([e, r]) => h('li', null, h('p', { class: 'ms-dupt' }, `${lgDay(e.day)}　${lgNum(e.amount)}`), side('手機', e), side('帳本', r)))),
-        h('a', { class: 'btn', href: '#/money' + (month === nowM ? '' : '?m=' + month) }, `${Number(month.slice(5))} 月的記帳`, svgIcon('chev'))) : '');
+        months.map((m) => h('a', { class: 'btn', href: '#/money' + (m === today.slice(0, 7) ? '' : '?m=' + m) }, `${Number(m.slice(5))} 月的記帳`, svgIcon('chev')))) : '');
   };
-  root.append(dySeg('month'), h('h1', { class: 'vh' }, '月小結'), box, d ? lgAsOf(d) : '');
+  root.append(dySeg('month'), h('h1', { class: 'vh' }, '小結'), top, trend, box, d ? lgAsOf(d) : '');
   dyPaint = { root, fn: paint };
   await paint();
   setView(root);

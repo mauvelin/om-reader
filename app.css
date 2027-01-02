@@ -1084,3 +1084,32 @@ input:placeholder-shown { text-overflow: ellipsis; }
 .open-list .sec-title.subject { margin-top: var(--sp-7); font-size: var(--fs-section); letter-spacing: 0; align-items: center; }
 .open-list .sec-title .m { font-size: var(--fs-label); font-weight: var(--fw-regular); color: var(--muted); font-variant-numeric: tabular-nums; }
 .open-list .sec-title .sec-dot { width: 12px; height: 12px; margin-right: var(--sp-2); vertical-align: 0; }
+
+/* 小結：時間單位、歷期長條、看法 */
+.ms-units { display: flex; align-items: center; gap: 6px; }
+.ms-units .filter { min-width: 48px; justify-content: center; }
+.ms-now { margin-left: auto; }
+.ms-when { margin-top: var(--sp-3); }
+.ms-base { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
+.ms-base .filter { font-variant-numeric: tabular-nums; }
+.ms-none { margin: var(--sp-3) 0 0; }
+.ms-trend { margin-top: var(--sp-4); }
+.ms-trend ul { display: flex; list-style: none; margin: 0 calc(-1 * var(--sp-4)); padding: 0 var(--sp-4); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.ms-trend ul::-webkit-scrollbar { display: none; }
+.ms-trend li { flex: none; width: 46px; }
+.ms-trend li:only-child, .ms-trend li:first-child { margin-left: auto; }
+.ms-trend button { display: flex; flex-direction: column; width: 100%; padding: 0; font: inherit; color: var(--muted); background: none; border: 0; cursor: pointer; }
+.ms-trend .ms-col { display: flex; align-items: flex-end; justify-content: center; height: 72px; }
+.ms-trend .ms-col i { position: relative; width: 26px; min-height: 2px; background: var(--line2); }
+.ms-trend .ms-col i.part { opacity: .55; }
+.ms-trend .ms-col i.over::before { content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 3px; background: var(--bg); transform: skewY(-10deg); }
+.ms-trend .m { padding-top: 4px; font-size: 12px; line-height: 1.25; text-align: center; font-variant-numeric: tabular-nums; }
+.ms-trend [aria-current] { color: var(--fg); font-weight: var(--fw-strong); }
+.ms-trend [aria-current] .ms-col i { background: var(--ink-stone); opacity: 1; }
+.ms-avg { margin: var(--sp-2) 0 0; font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
+.ms-by { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-top: var(--sp-5); }
+.ms-by .dy-chips { margin: 0; }
+.ms-by + .ms-list { margin-top: var(--sp-3); }
+.ms-sort.on { background: var(--sel-bg); color: var(--fg); box-shadow: inset 0 0 0 1px var(--sel-line); border-radius: var(--r-btn); }
+.ms-top { margin-top: var(--sp-6); }
+.ms-all { margin-top: var(--sp-2); }
