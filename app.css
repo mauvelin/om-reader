@@ -418,7 +418,7 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .lesson-right > .seg-tabs > button[role=tab] { flex: none; padding-left: 10px; padding-right: 10px; white-space: nowrap; }
 .lesson-right > .seg-tabs > .find-open { margin-left: auto; flex: none; }
 .media-row .mchip { border: 0; background: transparent; gap: 6px; overflow: visible; }
-/* 比照分頁鈕（.filter，不要白底）：沒選＝淺色底無框，選中＝跟選中的分頁同一種 */
+/* 比照分頁鈕（.filter，不要白底）：沒選＝淺色底＋細框，選中＝跟選中的分頁同一種 */
 .media-row .mchip-main { border: 1px solid var(--line2); border-radius: var(--r-btn); background: var(--chip); }
 .media-row .mchip.sel .mchip-main { background: var(--sel-bg); border-color: var(--sel-line); }
 .media-row .mchip .off-btn { border: 1px solid var(--line2); border-radius: var(--r-btn); background: var(--chip); }
