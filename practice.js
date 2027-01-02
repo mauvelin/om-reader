@@ -169,7 +169,7 @@ function practiceVideos(data, ask) {
     onclick: () => { flip(); save(); paint(); } }, svgIcon(icon));
   const paintFilters = () => {
     const minute = P_MINUTES.find(([k]) => k === st.minutes);
-    const bar = h('div', { class: 'p-bar' },
+    const bar = h('div', { class: 'p-bar tight' },
       drop('min', minute ? minute[1] : '時長', !!minute), drop('energy', sumUp(st.energy, '能量'), st.energy.length > 0),
       drop('lv', sumUp(st.levels.map((k) => (P_LEVELS.find((x) => x[0] === k) || [k, k])[1]), '等級'), st.levels.length > 0),
       drop('style', sumUp(st.styles, '風格'), st.styles.length > 0),

@@ -231,8 +231,8 @@ const laneLabel = (l) => (CAT && CAT.ui && CAT.ui.lane_labels && CAT.ui.lane_lab
 const laneName = (l) => laneLabel(l) || l;   // 區塊以中文名顯示；資料包沒給中文名的用資料夾名
 const laneFull = (l) => (laneName(l) !== l ? `${laneName(l)}・${l}` : l);   // 需要對照資料夾時兩個都寫，資料夾名放後面
 const laneOrder = () => (CAT && CAT.ui && CAT.ui.lane_order) || [];
-function docMeta(d) {
-  const bits = [laneName(d.l)];
+function docMeta(d, noLane) {   // noLane：整頁都是同一個區塊時，不重複寫區塊名
+  const bits = noLane ? [] : [laneName(d.l)];
   if (d.ar) bits.push(d.ar);
   if (d.d && !docTitle(d).includes(String(d.d).slice(0, 10))) bits.push(String(d.d).slice(0, 10));
   if (d.a) bits.push(d.a);
@@ -261,9 +261,10 @@ function areaChip(area) {
 }
 let restoreOnOpen = null;   // 從「繼續看／看過」點進去時，回到上次讀到的位置
 function itemLink(d, extra, opts) {
+  const meta = docMeta(d, opts && opts.noLane);
   const kind = typeof docKindOf === 'function' ? docKindOf(d.p) : null;   // 逐字稿、講義…：標在標題旁
   const a = h('a', { class: 'item', href: pageHref(d.p) + (opts && opts.q ? '?q=' + encodeURIComponent(opts.q) : '') },
-    h('span', { class: 't' }, docTitle(d), kind ? h('span', { class: 'kind-tag' }, kind.label) : null), h('span', { class: 'm' }, docMeta(d)), extra || null);
+    h('span', { class: 't' }, docTitle(d), kind ? h('span', { class: 'kind-tag' }, kind.label) : null), meta ? h('span', { class: 'm' }, meta) : null, extra || null);
   if (opts && opts.resume) a.addEventListener('click', () => { restoreOnOpen = d.p; });
   return h('li', null, areaColor(a, d));
 }
@@ -600,12 +601,7 @@ function viewLaneTree(cat, lane) {
     return det;
   };
   // 樹裡的檔案列：每列底下的區塊名（就是這一頁的標題）重複，拿掉；剩下的日期、作者照留
-  const fileRow = (d) => {
-    const li = itemLink(d);
-    const m = li.querySelector('.m');
-    if (m) { const rest = m.textContent.replace(laneName(lane), '').trim(); if (rest) m.textContent = rest; else m.remove(); }
-    return li;
-  };
+  const fileRow = (d) => itemLink(d, null, { noLane: true });
   const nodeBody = (node) => {
     const box = h('div', { class: 'folder-body' });   // 資料夾在前、檔案在後（同檔案總管）
     for (const k of [...node.dirs.keys()].sort(cmpName)) box.append(folderEl(node.dirs.get(k)));
@@ -684,7 +680,7 @@ async function viewLane(arg) {
   const store = (v) => { try { if (v === undefined) return localStorage.getItem(sortKey) || ''; if (v) localStorage.setItem(sortKey, v); else localStorage.removeItem(sortKey); } catch (e) { return ''; } return v; };
   const head = h('div', { class: 'doc-head' }, h('h1', null, laneName(lane)));
   const sub = h('p', { class: 'page-sub' });
-  const list = h('ul', { class: 'list' });
+  const list = h('ul', { class: 'list tall' });
   const more = h('button', { class: 'btn more', type: 'button' }, '再多 100 則');
   const filters = h('div', { class: 'filter-row' });
   const state = { year: params.get('y'), written: lane === ui.journal_lane, area: null, sort: SORTS.some(([k]) => k === store()) ? store() : '', unrev: false, tm: false };
@@ -713,9 +709,10 @@ async function viewLane(arg) {
   };
   const add = () => {
     for (const d of pool.slice(shown, shown + 100)) {
-      const li = itemLink(d);
+      const li = itemLink(d, null, { noLane: true });
       const w = why(d), m = li.querySelector('.m');
-      if (w && m) m.textContent = m.textContent ? `${m.textContent}・${w}` : w;
+      if (w && m) m.textContent += `・${w}`;
+      else if (w) li.querySelector('.t').after(h('span', { class: 'm' }, w));
       list.append(li);
     }
     shown = Math.min(pool.length, shown + 100);
@@ -752,7 +749,7 @@ async function viewLane(arg) {
     sel.addEventListener('change', () => { state.sort = store(sel.value); sel.classList.toggle('on', !!state.sort); apply(); });
     sortBox = h('div', { class: 'p-count' }, sub, sel);
   }
-  const auxBox = aux.length ? h('details', { class: 'aux' }, h('summary', null, `總覽與附檔（${aux.length}）`), listOf(aux.map((d) => itemLink(d)))) : null;
+  const auxBox = aux.length ? h('details', { class: 'aux' }, h('summary', null, `總覽與附檔（${aux.length}）`), listOf(aux.map((d) => itemLink(d, null, { noLane: true })))) : null;
   setView(head, filters.childElementCount ? filters : null, sortBox || sub, list, more, auxBox);
   apply();
 }
