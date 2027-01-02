@@ -321,7 +321,7 @@ async function readsSync(st, device) {
     try { data = JSON.parse(await (await driveRead(f.id)).text()); } catch (e) { if (e.status) throw e; bad = '不是完整的 JSON'; }
     if (!bad) bad = readsCheck(data, f.name.slice(0, -5));
     seen[f.name] = { id: f.id, md5: f.md5Checksum || '', device: bad ? null : data.device, bad: bad || null };
-    if (bad) skipped.push([f.name, bad]); else if (data.device !== device) remote.push(data);
+    if (bad) skipped.push([f.name, bad]); else remote.push(data);   // 自己的檔也要併：重裝後這台是空的，不併會用空的蓋掉
   }
   // 合併：這台的紀錄（含 y）先放，別台勝出的那筆不帶 y（讀的時候照 f 換算）
   const local = await getHistoryAll();

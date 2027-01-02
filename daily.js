@@ -464,6 +464,15 @@ function dyReuse(e) {
   if (location.hash === '#/money') { dyRefresh(); window.scrollTo({ top: 0, behavior: dyCalmMotion() }); } else location.hash = '#/money';
   if (was) dyToast('已帶入，換掉打到一半的', () => put(was.t));
 }
+// 快記按鈕：以前記過、名稱有這個字的，新的在前；這裡記的和帳本都看
+const dyQuickRows = (w) => [...dyList((e) => e.kind === 'expense' && !e.deleted && (e.title || '').includes(w)).map((x) => x.e),
+  ...((LEDGER && LEDGER.tx) || []).filter((r) => !r.later && (r.title || '').includes(w))].sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
+// 最近十次最常用哪一種付款（一樣多就照最近的）
+function dyQuickPay(w) {
+  const n = new Map();
+  for (const r of dyQuickRows(w).slice(0, 10)) { const o = r.pay && dyOpt('payments', r.pay); if (o) n.set(o.id, (n.get(o.id) || 0) + 1); }
+  return [...n].sort((a, b) => b[1] - a[1]).map((x) => x[0])[0] || '';
+}
 // init＝同一頁重畫時沿用剛才選到一半的內容
 function dyForm(cur, day, done, init) {
   const key = cur ? 'money:' + cur.id : 'money';
@@ -483,7 +492,7 @@ function dyForm(cur, day, done, init) {
   const pick = {};
   const yest = h('button', { type: 'button', class: 'filter' }, '昨天');
   const isYest = () => yest.setAttribute('aria-pressed', String(v.day === dyShift(dyDay(), -1)));
-  const onDay = () => { v.day = date.value; fine('day'); isYest(); };
+  const onDay = () => { v.day = date.value; fine('day'); isYest(); paintQuick(); };
   isYest();
   amt.addEventListener('input', () => { v.amount = amt.value; fine('amount'); keep(); });
   if (cur) amt.addEventListener('focus', () => setTimeout(() => amt.select(), 0));   // 改金額：點一下就全選，直接打新的
@@ -492,7 +501,7 @@ function dyForm(cur, day, done, init) {
   title.addEventListener('input', () => {
     v.title = title.value;
     if (!cur && (!v.cat || v.auto)) { const c = dyGuess(v.title); if (c !== v.cat) pick.cat(c); v.auto = !!c; }
-    keep();
+    paintQuick(); keep();
   });
   date.addEventListener('change', () => { onDay(); keep(); });
   yest.addEventListener('click', () => { const y = dyShift(dyDay(), -1); date.value = date.value === y ? dyDay() : y; onDay(); keep(); });
@@ -503,15 +512,36 @@ function dyForm(cur, day, done, init) {
     if (v[prop] && !list.some((o) => o.id === v[prop])) list.push({ id: v[prop], label: v[prop] });
     for (const o of list) {
       const b = h('button', { type: 'button', class: 'filter', 'aria-pressed': String(v[prop] === o.id) }, dyIcon(o), h('span', null, o.label));
-      b.addEventListener('click', () => { const a = document.activeElement; if (a === amt || a === title) a.blur(); if (prop === 'cat') v.auto = false; pick[prop](o.id); keep(); });
+      b.addEventListener('click', () => { const a = document.activeElement; if (a === amt || a === title) a.blur(); if (prop === 'cat') v.auto = false; else v.paid = true; pick[prop](o.id); keep(); });
       box.append(b);
     }
     pick[prop] = (id) => { v[prop] = id; if (id) fine(prop); list.forEach((o, i) => box.children[i].setAttribute('aria-pressed', String(o.id === id))); };
     return h('div', { class: 'dy-pickrow' }, h('span', { class: 'dy-name' }, name, ask(prop)), box);
   };
+  const quick = cur ? [] : dyConfig().quick.filter((q) => q && q.title);
+  const meals = quick.length ? h('div', { class: 'dy-meals', role: 'group', 'aria-label': '快記' }) : null;
+  const quickOn = () => quick.find((q) => v.title === q.title || v.title.startsWith(q.title + ' '));
+  const paintQuick = () => { if (meals) quick.forEach((q, i) => {
+    const b = meals.children[i], done = dyQuickRows(q.title).some((e) => e.day === v.day);
+    b.setAttribute('aria-pressed', String(quickOn() === q));
+    b.classList.toggle('done', done);
+    b.replaceChildren(...(done ? [svgIcon('done')] : []), q.title, ...(done ? [h('span', { class: 'vh' }, '（已記）')] : []));
+  }); };
+  for (const q of quick) meals.append(h('button', { type: 'button', class: 'filter', onclick: () => {
+    const on = quickOn(), rest = on ? v.title.slice(on.title.length).trim() : v.title.trim();   // 打過的品項留著
+    v.title = title.value = on === q ? rest : q.title + ' ' + rest;
+    if (on !== q) {
+      if (dyOpt('categories', q.cat)) { v.auto = false; pick.cat(dyOpt('categories', q.cat).id); }
+      const p = v.paid ? '' : dyQuickPay(q.title);   // 付款自己選過就不動
+      if (p) pick.pay(p);
+      amt.focus();
+    }
+    paintQuick(); keep();
+  } }));
+  if (meals) { paintQuick(); ledger().then(paintQuick, () => {}); }
   const out = h('p', { class: 'status', role: 'status' });
   const save = h('button', { type: 'submit', class: 'btn primary' }, cur ? '儲存' : '記一筆');
-  const form = h('form', { class: 'dy-form' + (cur ? ' dy-edit' : ''), novalidate: true },
+  const form = h('form', { class: 'dy-form' + (cur ? ' dy-edit' : ''), novalidate: true }, meals,
     h('div', { class: 'dy-amtrow' }, h('span', null, 'NT$'), ask('amount'), amt), h('div', { class: 'field' }, title),
     chips('categories', 'cat', '分類'), chips('payments', 'pay', '付款'),
     h('div', { class: 'dy-pickrow' }, h('span', { class: 'dy-name' }, '日期', ask('day')), date, yest), h('div', { class: 'row' }, save), out);

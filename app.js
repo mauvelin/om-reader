@@ -195,27 +195,49 @@ async function viewSettings() {
   else if (SYNC_LAST && !SYNC_LAST.res.complete) showResult(SYNC_LAST.res, SYNC_LAST.plan, SYNC_LAST.textOnly);   // 不在這一頁時停掉的：說停在哪、怎麼接
 }
 
-function lockScreen(title, text, btnLabel, action, extra) {
+let asking = null;   // 正在等的那一次 { stop, done }
+let autoAsk = () => {};   // 解鎖畫面在等的時候，叫出 Face ID；換掉畫面就沒有作用
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { autoAsk.left = Date.now(); return; }
+  if (!KEY && Date.now() - (autoAsk.left || Date.now()) > 3000) askNow = true;   // 系統視窗蓋一下不算離開
+  autoAsk();
+});
+window.addEventListener('focus', () => autoAsk());
+function lockScreen(title, text, btnLabel, action, extra, auto) {
   const out = h('p', { class: 'status', role: 'status' });
   const btn = h('button', { type: 'button', class: 'btn primary' }, svgIcon('lock'), btnLabel);
-  btn.addEventListener('click', async () => {
-    btn.disabled = true; out.textContent = '';
+  const run = async (self) => {   // self＝自己叫的，不是按的：按鈕留著能按，取消了也不說出錯
+    if (asking) { asking.stop.abort(); await Promise.race([asking.done, new Promise((r) => setTimeout(r, 1000))]); }   // 系統沒回應取消也照樣往下
+    let end;
+    const mine = asking = { stop: new AbortController(), done: new Promise((r) => { end = r; }) };
+    btn.disabled = !self; out.textContent = '';
     // 顯示走到哪一步；20 秒還沒好就說停在哪一步，並給「重新開啟」（登入 Google 回來後解鎖卡住）
     let step = '';
     unlockStep = (t) => { step = t; out.textContent = t; };
     const watchdog = setTimeout(() => {
-      if (!out.isConnected) return;
+      if (!out.isConnected || (self && step === '等 Face ID…')) return;
       out.replaceChildren(`停在「${step || '開始'}」超過 20 秒。${dbBlocked ? `${DEV_KIND} 上的資料庫被另一個 App 視窗佔著。` : ''}`,
         h('br'), h('button', { type: 'button', class: 'btn', onclick: () => location.reload() }, '重新開啟'));
       btn.disabled = false;
     }, 20000);
-    try { await action(); await route(); }
-    catch (e) { out.textContent = '沒有成功：' + (e.name === 'NotAllowedError' ? '取消了，或逾時' : (e.message || e)); btn.disabled = false; }
-    finally { clearTimeout(watchdog); unlockStep = () => {}; }
-  });
+    try { await action(mine.stop.signal); await route(); }
+    catch (e) { out.textContent = self && /^(NotAllowed|Abort)Error$/.test(e.name) ? '' : '沒有成功：' + (e.name === 'NotAllowedError' ? '取消了，或逾時' : (e.message || e)); btn.disabled = false; }
+    finally { clearTimeout(watchdog); unlockStep = () => {}; if (asking === mine) asking = null; end(); }
+  };
+  btn.addEventListener('click', () => { askNow = false; run(false); });
   setView(h('div', { class: 'lock' }, h('img', { src: 'icons/icon-192.png', alt: '' }), h('h1', null, title),
     text ? h('p', { class: 'muted' }, text) : null, btn, out, extra || null));
   quietFocus(btn);
+  if (!auto) return;
+  const left = autoAsk.left;
+  autoAsk = () => {
+    if (!askNow || KEY || asking || !btn.isConnected || document.visibilityState !== 'visible' || !document.hasFocus()) return;
+    askNow = false;
+    run(true);
+  };
+  autoAsk.left = left;
+  // 剛打開時視窗可能還沒拿到焦點，這時叫會被系統擋掉：等到有焦點再叫
+  for (let i = 0; i < 15; i++) setTimeout(() => autoAsk(), i * 200);
 }
 async function viewSetupLock() {
   lockScreen('先設定開啟鎖', `${DEV_KIND} 上的資料會用 Face ID 導出的金鑰加密，沒有你的臉就讀不到。接下來 iOS 會問你要不要把「OM Reader」的通行金鑰存進「密碼」，請同意。`,
@@ -227,7 +249,7 @@ async function viewLock() {
     if (!await askBox(`找不到通行金鑰或一直解不開時才用：刪除${HERE} 上的全部資料，重新設定開啟鎖、重新同步。資料 repo 不受影響。${await dyWipeWarning()}`, { ok: '全部刪除', danger: true })) return;
     await wipeAll(); route();
   });
-  lockScreen('OM Reader', null, '用 Face ID 解鎖', unlock, reset);
+  lockScreen('OM Reader', null, '用 Face ID 解鎖', unlock, reset, true);
 }
 
 /* ════════ 路由 ════════ */

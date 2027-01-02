@@ -20,6 +20,7 @@ const DY_DEFAULTS = {
     { id: 'Shopping', label: '購物' }, { id: 'Health', label: '健康' }, { id: 'Learning', label: '學習' },
     { id: 'Entertainment', label: '娛樂' }, { id: 'Other', label: '其他' }],
   payments: [{ id: 'Cash', label: '現金' }, { id: 'Card', label: '信用卡' }, { id: 'Mobile', label: '行動支付' }],
+  quick: [],   // 記一筆最上面的快記按鈕：{ title, cat }
 };
 // own＝這台寫的（月 → id → 內容）；extra＝這台的檔裡這一版 App 還不認得的項目（原樣留著、原樣送回）；remote＝別台與捷徑的檔（路徑 → { sha, items }）；dirty＝還沒送出的月 → 變動序號
 let DY = null;

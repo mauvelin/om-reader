@@ -858,6 +858,12 @@ pre.resolver-code { font-size: 12px; max-height: 14em; overflow: auto; }
 .dy-row .dy-name { color: var(--fg); }
 .dy-row .filter svg.i { width: 18px; height: 18px; }
 .dy-h1 { margin-bottom: var(--sp-3); }
+/* 快記按鈕：一排平均分，記過的打勾 */
+.dy-meals { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.dy-meals .filter { flex: 1 1 0; min-width: 0; min-height: 44px; justify-content: center; gap: 4px; }
+.dy-meals .done { color: var(--muted); }
+.dy-meals .done[aria-pressed="true"] { color: var(--fg); }
+.dy-meals .i { width: 16px; height: 16px; color: var(--ink-moss); }
 .dy-amtrow { display: flex; align-items: baseline; gap: var(--sp-2); border-bottom: 1px solid var(--field-line); }
 .dy-amtrow:focus-within { border-color: var(--accent); }
 .dy-amtrow span { color: var(--muted); }

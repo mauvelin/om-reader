@@ -140,8 +140,8 @@ async function seal(buf, key = KEY) {
   return { iv, ct: await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, buf) };
 }
 async function open_(rec, key = KEY) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: rec.iv }, key, rec.ct); }
-async function prfFromPasskey(lock) {
-  const a = await navigator.credentials.get({ publicKey: {
+async function prfFromPasskey(lock, signal) {
+  const a = await navigator.credentials.get({ signal, publicKey: {
     challenge: crypto.getRandomValues(new Uint8Array(32)),
     allowCredentials: [{ type: 'public-key', id: unb64u(lock.credId), transports: ['internal', 'hybrid'] }],
     userVerification: 'required', timeout: 60000,
@@ -187,11 +187,14 @@ function updateBanner() {
 }
 // 解鎖走到哪一步（解鎖畫面顯示；卡住時說出停在哪裡，例如登入 Google 回來後按解鎖卡住）
 let unlockStep = () => {};
-async function unlock() {
+// 解鎖畫面要不要自己叫出 Face ID：打開、上鎖、離開一下再回來各叫一次（app.js lockScreen）。
+// 系統會限制沒人按就叫的次數，所以取消後不再自動叫，留按鈕
+let askNow = true;
+async function unlock(signal) {
   unlockStep('讀取開啟鎖設定…');
   const lock = await kvGet('lock');
   unlockStep('等 Face ID…');
-  const prf = await prfFromPasskey(lock);
+  const prf = await prfFromPasskey(lock, signal);
   unlockStep('解開金鑰…');
   const key = await deriveKey(prf, unb64u(lock.hkdfSalt));
   try { if (td.decode(await open_(lock.check, key)) !== 'om-reader-ok') throw new Error(); }
@@ -248,6 +251,7 @@ function askBox(text, { ok = '好', danger = false, input = null } = {}) {
 LOCK_HOOKS.push(() => document.querySelectorAll('dialog.ask').forEach((d) => d.remove()));
 function lockNow() {
   KEY = null;
+  askNow = true;
   resetCaches();   // 也清掉返回快取：上鎖後畫面上不留任何解密過的內容
   releaseBlobUrls();
   for (const f of LOCK_HOOKS) { try { f(); } catch (e) { /* 略過 */ } }
